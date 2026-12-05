@@ -1,0 +1,644 @@
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_events/juce_events.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <numbers>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+[[noreturn]] void fail(const std::string& msg) {
+	throw std::runtime_error(msg);
+}
+
+void check(bool cond, const std::string& msg) {
+	if (!cond) {
+		fail(msg);
+	}
+}
+
+std::string readFileUtf8(const std::filesystem::path& p) {
+	std::ifstream in(p, std::ios::binary);
+	check(in.good(), "Failed to open file: " + p.string());
+	std::ostringstream ss;
+	ss << in.rdbuf();
+	return ss.str();
+}
+
+void pumpMessageLoop(int ms = 35) {
+	if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
+		mm->runDispatchLoopUntil(ms);
+	}
+}
+
+class HostPlayHead final : public juce::AudioPlayHead {
+public:
+	void setTransport(double bpm, bool isPlaying, double ppq, int64_t timeInSamples = 0) noexcept {
+		bpm_ = bpm;
+		playing_ = isPlaying;
+		ppq_ = ppq;
+		timeInSamples_ = timeInSamples;
+	}
+
+	void advanceSamples(int numSamples, double sampleRate) noexcept {
+		if (playing_ && sampleRate > 0.0 && bpm_ > 0.0) {
+			timeInSamples_ += static_cast<int64_t>(numSamples);
+			ppq_ += (static_cast<double>(numSamples) / sampleRate) * (bpm_ / 60.0);
+		}
+	}
+
+	juce::Optional<PositionInfo> getPosition() const override {
+		PositionInfo info;
+		info.setBpm(bpm_);
+		info.setIsPlaying(playing_);
+		info.setPpqPosition(ppq_);
+		info.setTimeInSamples(timeInSamples_);
+		info.setTimeSignature(TimeSignature{4, 4});
+		return info;
+	}
+
+private:
+	double bpm_{120.0};
+	bool playing_{true};
+	double ppq_{0.0};
+	int64_t timeInSamples_{0};
+};
+
+juce::MemoryBlock wrapRawXmlAsVst3PluginState(std::string_view rawXml) {
+	juce::XmlElement root("VST3PluginState");
+	juce::MemoryBlock rawBytes(rawXml.data(), rawXml.size());
+	root.createNewChildElement("IComponent")->addTextElement(rawBytes.toBase64Encoding());
+	juce::MemoryBlock out;
+	juce::AudioProcessor::copyXmlToBinary(root, out);
+	return out;
+}
+
+std::unique_ptr<juce::AudioPluginInstance> loadVst3Bundle(juce::AudioPluginFormatManager& fmtMgr,
+                                                          const std::filesystem::path& bundlePath,
+                                                          double initialSampleRate, int initialBlockSize) {
+	check(std::filesystem::exists(bundlePath), "VST3 bundle does not exist: " + bundlePath.string());
+
+	juce::KnownPluginList knownPlugins;
+	juce::OwnedArray<juce::PluginDescription> found;
+	for (auto* fmt : fmtMgr.getFormats()) {
+		if (fmt->getName().containsIgnoreCase("VST3")) {
+			knownPlugins.scanAndAddFile(bundlePath.string(), false, found, *fmt);
+		}
+	}
+	check(!found.isEmpty(), "Failed to scan VST3 bundle: " + bundlePath.string());
+
+	juce::String err;
+	auto inst = fmtMgr.createPluginInstance(*found[0], initialSampleRate, initialBlockSize, err);
+	check(inst != nullptr, "Failed to instantiate VST3 bundle " + bundlePath.string() + ": " + err.toStdString());
+	return inst;
+}
+
+juce::AudioProcessorParameter* findParamByName(juce::AudioProcessor& proc, std::string_view exactName) {
+	for (auto* p : proc.getParameters()) {
+		if (p != nullptr && p->getName(128).toStdString() == exactName) {
+			return p;
+		}
+	}
+	return nullptr;
+}
+
+void setHostParamNorm(juce::AudioProcessor& proc, std::string_view exactName, float normVal) {
+	auto* p = findParamByName(proc, exactName);
+	check(p != nullptr, "Missing VST3 parameter: " + std::string(exactName));
+	p->setValueNotifyingHost(std::clamp(normVal, 0.0f, 1.0f));
+}
+
+void verifyEditorOpenClose(juce::AudioPluginInstance& inst, bool noGui) {
+	if (noGui) {
+		return;
+	}
+	check(inst.hasEditor(), "Plugin reports hasEditor() == false: " + inst.getName().toStdString());
+	std::unique_ptr<juce::AudioProcessorEditor> editor(inst.createEditor());
+	check(editor != nullptr, "createEditor() returned nullptr for " + inst.getName().toStdString());
+	editor->setSize(900, 560);
+	pumpMessageLoop(40);
+	editor.reset();
+	pumpMessageLoop(20);
+}
+
+struct AudioStats {
+	double rmsL{0.0};
+	double rmsR{0.0};
+	double peakL{0.0};
+	double peakR{0.0};
+};
+
+AudioStats measureStereo(const std::vector<float>& interleaved) {
+	check(interleaved.size() % 2 == 0 && !interleaved.empty(), "Empty or non-stereo buffer");
+	double sumSqL = 0.0;
+	double sumSqR = 0.0;
+	double peakL = 0.0;
+	double peakR = 0.0;
+	const std::size_t frames = interleaved.size() / 2;
+	for (std::size_t i = 0; i < frames; ++i) {
+		const float l = interleaved[i * 2];
+		const float r = interleaved[i * 2 + 1];
+		check(std::isfinite(l) && std::isfinite(r), "Non-finite audio sample detected");
+		const double dl = static_cast<double>(l);
+		const double dr = static_cast<double>(r);
+		sumSqL += dl * dl;
+		sumSqR += dr * dr;
+		peakL = std::max(peakL, std::abs(dl));
+		peakR = std::max(peakR, std::abs(dr));
+	}
+	return AudioStats{
+	    .rmsL = std::sqrt(sumSqL / static_cast<double>(frames)),
+	    .rmsR = std::sqrt(sumSqR / static_cast<double>(frames)),
+	    .peakL = peakL,
+	    .peakR = peakR,
+	};
+}
+
+double computeRmsRange(const std::vector<float>& interleaved, std::size_t startFrame, std::size_t endFrame) {
+	const std::size_t totalFrames = interleaved.size() / 2;
+	const std::size_t s = std::min(startFrame, totalFrames);
+	const std::size_t e = std::min(endFrame, totalFrames);
+	if (e <= s) {
+		return 0.0;
+	}
+	double sumSq = 0.0;
+	for (std::size_t i = s; i < e; ++i) {
+		const double l = static_cast<double>(interleaved[i * 2]);
+		const double r = static_cast<double>(interleaved[i * 2 + 1]);
+		check(std::isfinite(l) && std::isfinite(r), "Non-finite sample in RMS range");
+		sumSq += 0.5 * (l * l + r * r);
+	}
+	return std::sqrt(sumSq / static_cast<double>(e - s));
+}
+
+std::vector<float> renderSynthSequence(juce::AudioPluginInstance& inst, HostPlayHead& playHead, double sampleRate,
+                                       int blockSize, int totalFrames) {
+	inst.setPlayHead(&playHead);
+	inst.prepareToPlay(sampleRate, blockSize);
+	pumpMessageLoop(30);
+
+	std::vector<float> out;
+	out.reserve(static_cast<std::size_t>(totalFrames) * 2);
+	juce::AudioBuffer<float> buf(2, blockSize);
+
+	const int sustainEndFrame = static_cast<int>(sampleRate * 0.25);
+	const int noteOffFrame = static_cast<int>(sampleRate * 0.30);
+	bool sentNoteOn = false;
+	bool sentMod = false;
+	bool sentSustainOff = false;
+	bool sentNoteOff = false;
+
+	int pos = 0;
+	while (pos < totalFrames) {
+		const int n = std::min(blockSize, totalFrames - pos);
+		buf.setSize(2, n, false, false, true);
+		buf.clear();
+
+		juce::MidiBuffer midi;
+		if (!sentNoteOn) {
+			midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
+			midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+			midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<juce::uint8>(96)), 0);
+			midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(92)), 0);
+			sentNoteOn = true;
+		}
+		if (!sentMod && pos >= static_cast<int>(sampleRate * 0.08)) {
+			midi.addEvent(juce::MidiMessage::pitchWheel(1, 10240), 0);
+			sentMod = true;
+		}
+		if (!sentSustainOff && pos >= sustainEndFrame) {
+			midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+			sentSustainOff = true;
+		}
+		if (!sentNoteOff && pos >= noteOffFrame) {
+			midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+			midi.addEvent(juce::MidiMessage::noteOff(1, 64), 0);
+			midi.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+			sentNoteOff = true;
+		}
+
+		inst.processBlock(buf, midi);
+		playHead.advanceSamples(n, sampleRate);
+
+		const float* l = buf.getReadPointer(0);
+		const float* r = buf.getReadPointer(1);
+		for (int i = 0; i < n; ++i) {
+			check(std::isfinite(l[i]) && std::isfinite(r[i]), "Non-finite synth sample");
+			out.push_back(l[i]);
+			out.push_back(r[i]);
+		}
+		pos += n;
+	}
+
+	inst.releaseResources();
+	inst.setPlayHead(nullptr);
+	pumpMessageLoop(20);
+	return out;
+}
+
+void runSynthTests(juce::AudioPluginFormatManager& fmtMgr, const std::filesystem::path& synthPath,
+                   const std::filesystem::path& fixturesDir, bool noGui) {
+	std::cout << "[DelugeSynth] Loading VST3 bundle: " << synthPath << '\n';
+	HostPlayHead playHead;
+	playHead.setTransport(120.0, true, 0.0);
+
+	auto synth = loadVst3Bundle(fmtMgr, synthPath, 44100.0, 256);
+	check(synth->getTotalNumOutputChannels() >= 2, "DelugeSynth must expose >= 2 output channels");
+	check(synth->acceptsMidi(), "DelugeSynth must accept MIDI");
+
+	verifyEditorOpenClose(*synth, noGui);
+
+	constexpr std::array<const char*, 5> kPlayableFixtures = {
+	    "va_subtractive_lead.xml",
+	    "fm_bass.xml",
+	    "ringmod_bell.xml",
+	    "dx7_epiano.xml",
+	    "fx_grain_mutable.xml",
+	};
+
+	for (const char* name : kPlayableFixtures) {
+		const std::string rawXml = readFileUtf8(fixturesDir / name);
+		const juce::MemoryBlock wrapped = wrapRawXmlAsVst3PluginState(rawXml);
+
+		for (const auto& [sr, bs] : std::array<std::pair<double, int>, 2>{{{44100.0, 137}, {48000.0, 256}}}) {
+			playHead.setTransport(120.0, true, 0.0);
+			synth->setStateInformation(wrapped.getData(), static_cast<int>(wrapped.getSize()));
+			pumpMessageLoop(30);
+
+			const int totalFrames = static_cast<int>(sr * 1.15);
+			const auto rendered = renderSynthSequence(*synth, playHead, sr, bs, totalFrames);
+			const auto stats = measureStereo(rendered);
+			check(stats.rmsL > 0.0005 && stats.rmsR > 0.0005,
+			      std::string("Silent stereo output for ") + name + " at SR=" + std::to_string(sr));
+
+			const double activeRms = computeRmsRange(
+			    rendered, static_cast<std::size_t>(sr * 0.05), static_cast<std::size_t>(sr * 0.25));
+			const double lateTailRms = computeRmsRange(
+			    rendered, static_cast<std::size_t>(sr * 0.95), static_cast<std::size_t>(sr * 1.15));
+			check(activeRms > 0.001, std::string("Active segment too quiet for ") + name);
+			check(lateTailRms < activeRms * 0.75,
+			      std::string("Tail did not decay after release for ") + name +
+			          " (active=" + std::to_string(activeRms) + ", tail=" + std::to_string(lateTailRms) + ")");
+		}
+
+		// State round-trip via two freshly loaded VST3 instances at 44100 Hz
+		auto synth1 = loadVst3Bundle(fmtMgr, synthPath, 44100.0, 256);
+		playHead.setTransport(120.0, true, 0.0);
+		synth1->setStateInformation(wrapped.getData(), static_cast<int>(wrapped.getSize()));
+		pumpMessageLoop(30);
+		juce::MemoryBlock savedState;
+		synth1->getStateInformation(savedState);
+		check(savedState.getSize() > 100, std::string("getStateInformation returned empty state for ") + name);
+
+		playHead.setTransport(120.0, true, 0.0);
+		const auto audio1 = renderSynthSequence(*synth1, playHead, 44100.0, 256, 44100 / 2);
+
+		auto synth2 = loadVst3Bundle(fmtMgr, synthPath, 44100.0, 256);
+		synth2->setStateInformation(savedState.getData(), static_cast<int>(savedState.getSize()));
+		pumpMessageLoop(30);
+		playHead.setTransport(120.0, true, 0.0);
+		const auto audio2 = renderSynthSequence(*synth2, playHead, 44100.0, 256, 44100 / 2);
+		check(audio1.size() == audio2.size(), "Round-trip audio size mismatch");
+
+		double maxDiff = 0.0;
+		for (std::size_t i = 0; i < audio1.size(); ++i) {
+			maxDiff = std::max(maxDiff, std::abs(static_cast<double>(audio1[i]) - static_cast<double>(audio2[i])));
+		}
+		check(maxDiff < 1e-4, std::string("State round-trip audio mismatch for ") + name +
+		                          " (maxDiff=" + std::to_string(maxDiff) + ")");
+		std::cout << "  [PASS] " << name << " (44.1k/48k, decay, state round-trip maxDiff=" << maxDiff << ")\n";
+	}
+
+	// Missing sample fixture loads cleanly without crash and preserves finite output path
+	{
+		const std::string missingXml = readFileUtf8(fixturesDir / "missing_sample_patch.xml");
+		const juce::MemoryBlock wrapped = wrapRawXmlAsVst3PluginState(missingXml);
+		synth->setStateInformation(wrapped.getData(), static_cast<int>(wrapped.getSize()));
+		pumpMessageLoop(30);
+		playHead.setTransport(120.0, true, 0.0);
+		const auto out = renderSynthSequence(*synth, playHead, 44100.0, 256, 4096);
+		(void)measureStereo(out);
+		std::cout << "  [PASS] missing_sample_patch.xml loaded without crash\n";
+	}
+
+	// Two simultaneously active instances with different patches produce distinct non-zero audio
+	{
+		HostPlayHead phA;
+		HostPlayHead phB;
+		auto instA = loadVst3Bundle(fmtMgr, synthPath, 44100.0, 256);
+		auto instB = loadVst3Bundle(fmtMgr, synthPath, 44100.0, 256);
+		const auto stateA = wrapRawXmlAsVst3PluginState(readFileUtf8(fixturesDir / "va_subtractive_lead.xml"));
+		const auto stateB = wrapRawXmlAsVst3PluginState(readFileUtf8(fixturesDir / "fm_bass.xml"));
+		instA->setStateInformation(stateA.getData(), static_cast<int>(stateA.getSize()));
+		instB->setStateInformation(stateB.getData(), static_cast<int>(stateB.getSize()));
+		pumpMessageLoop(30);
+
+		instA->setPlayHead(&phA);
+		instB->setPlayHead(&phB);
+		instA->prepareToPlay(44100.0, 256);
+		instB->prepareToPlay(44100.0, 256);
+		pumpMessageLoop(30);
+
+		std::vector<float> outA;
+		std::vector<float> outB;
+		juce::AudioBuffer<float> bufA(2, 256);
+		juce::AudioBuffer<float> bufB(2, 256);
+		for (int b = 0; b < 32; ++b) {
+			bufA.clear();
+			bufB.clear();
+			juce::MidiBuffer midiA;
+			juce::MidiBuffer midiB;
+			if (b == 0) {
+				midiA.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+				midiB.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+			}
+			instA->processBlock(bufA, midiA);
+			instB->processBlock(bufB, midiB);
+			phA.advanceSamples(256, 44100.0);
+			phB.advanceSamples(256, 44100.0);
+			for (int i = 0; i < 256; ++i) {
+				outA.push_back(bufA.getSample(0, i));
+				outA.push_back(bufA.getSample(1, i));
+				outB.push_back(bufB.getSample(0, i));
+				outB.push_back(bufB.getSample(1, i));
+			}
+		}
+		instA->releaseResources();
+		instB->releaseResources();
+		instA->setPlayHead(nullptr);
+		instB->setPlayHead(nullptr);
+
+		const auto statsA = measureStereo(outA);
+		const auto statsB = measureStereo(outB);
+		check(statsA.rmsL > 0.001 && statsB.rmsL > 0.001, "Concurrent instances produced silent audio");
+
+		double diffSum = 0.0;
+		for (std::size_t i = 0; i < outA.size(); ++i) {
+			diffSum += std::abs(static_cast<double>(outA[i]) - static_cast<double>(outB[i]));
+		}
+		check(diffSum > 1.0, "Concurrent instances produced identical audio across different presets");
+		std::cout << "  [PASS] 2 concurrent DelugeSynth instances isolated\n";
+	}
+}
+
+std::vector<float> processFxSine(juce::AudioPluginInstance& inst, HostPlayHead& playHead, double sampleRate,
+                                 int blockSize, int totalFrames, double freqHz, float amplitude = 0.4f) {
+	std::vector<float> out;
+	out.reserve(static_cast<std::size_t>(totalFrames) * 2);
+	juce::AudioBuffer<float> buf(2, blockSize);
+	const double w = (2.0 * std::numbers::pi * freqHz) / sampleRate;
+
+	int pos = 0;
+	while (pos < totalFrames) {
+		const int n = std::min(blockSize, totalFrames - pos);
+		buf.setSize(2, n, false, false, true);
+		for (int i = 0; i < n; ++i) {
+			const float s = amplitude * static_cast<float>(std::sin(w * static_cast<double>(pos + i)));
+			buf.setSample(0, i, s);
+			buf.setSample(1, i, s);
+		}
+		juce::MidiBuffer emptyMidi;
+		inst.processBlock(buf, emptyMidi);
+		playHead.advanceSamples(n, sampleRate);
+
+		const float* l = buf.getReadPointer(0);
+		const float* r = buf.getReadPointer(1);
+		for (int i = 0; i < n; ++i) {
+			check(std::isfinite(l[i]) && std::isfinite(r[i]), "Non-finite FX sample");
+			out.push_back(l[i]);
+			out.push_back(r[i]);
+		}
+		pos += n;
+	}
+	return out;
+}
+
+std::vector<float> processFxImpulseAndSilence(juce::AudioPluginInstance& inst, HostPlayHead& playHead,
+                                              double sampleRate, int blockSize, int totalFrames) {
+	std::vector<float> out;
+	out.reserve(static_cast<std::size_t>(totalFrames) * 2);
+	juce::AudioBuffer<float> buf(2, blockSize);
+
+	int pos = 0;
+	while (pos < totalFrames) {
+		const int n = std::min(blockSize, totalFrames - pos);
+		buf.setSize(2, n, false, false, true);
+		buf.clear();
+		if (pos == blockSize * 4) {
+			for (int i = 0; i < n; ++i) {
+				buf.setSample(0, i, 0.65f);
+				buf.setSample(1, i, 0.65f);
+			}
+		}
+		juce::MidiBuffer emptyMidi;
+		inst.processBlock(buf, emptyMidi);
+		playHead.advanceSamples(n, sampleRate);
+
+		const float* l = buf.getReadPointer(0);
+		const float* r = buf.getReadPointer(1);
+		for (int i = 0; i < n; ++i) {
+			check(std::isfinite(l[i]) && std::isfinite(r[i]), "Non-finite FX impulse sample");
+			out.push_back(l[i]);
+			out.push_back(r[i]);
+		}
+		pos += n;
+	}
+	return out;
+}
+
+void runFxTests(juce::AudioPluginFormatManager& fmtMgr, const std::filesystem::path& fxPath, bool noGui) {
+	std::cout << "[DelugeFX] Loading VST3 bundle: " << fxPath << '\n';
+	HostPlayHead playHead;
+	playHead.setTransport(120.0, true, 0.0);
+
+	auto fx = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 256);
+	check(fx->getTotalNumInputChannels() >= 2 && fx->getTotalNumOutputChannels() >= 2,
+	      "DelugeFX must expose stereo I/O");
+
+	verifyEditorOpenClose(*fx, noGui);
+	fx->setPlayHead(&playHead);
+
+	// 1. Neutral pass-through unity gain (+/- 0.2 dB) at 44100 Hz and 48000 Hz
+	for (const auto& [sr, bs] : std::array<std::pair<double, int>, 2>{{{44100.0, 137}, {48000.0, 256}}}) {
+		fx->prepareToPlay(sr, bs);
+		pumpMessageLoop(30);
+		const auto out = processFxSine(*fx, playHead, sr, bs, static_cast<int>(sr * 0.4), 440.0, 0.4f);
+		const std::size_t skipFrames = static_cast<std::size_t>(std::max(fx->getLatencySamples() + 1024, 2048));
+		const double outRms = computeRmsRange(out, skipFrames, out.size() / 2);
+		const double inRms = 0.4 / std::sqrt(2.0);
+		const double gainDb = 20.0 * std::log10(std::max(1e-12, outRms / inRms));
+		check(std::abs(gainDb) < 0.2,
+		      "Neutral pass-through gain out of +/-0.2 dB at SR=" + std::to_string(sr) + " (" + std::to_string(gainDb) + " dB)");
+		fx->releaseResources();
+		std::cout << "  [PASS] Neutral unity pass-through at " << sr << " Hz (" << gainDb << " dB)\n";
+	}
+
+	// 2. LPF rolloff via host VST3 parameters
+	{
+		auto fxLpf = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 128);
+		fxLpf->setPlayHead(&playHead);
+		fxLpf->prepareToPlay(44100.0, 128);
+		setHostParamNorm(*fxLpf, "LPF Frequency", 0.45f);
+		pumpMessageLoop(35);
+
+		// Flush the VST3 host-to-processor parameter queue with a warmup processBlock
+		(void)processFxSine(*fxLpf, playHead, 44100.0, 128, 2048, 120.0);
+		const auto lowOut = processFxSine(*fxLpf, playHead, 44100.0, 128, 12288, 120.0);
+		const auto highOut = processFxSine(*fxLpf, playHead, 44100.0, 128, 12288, 9000.0);
+		const double lowRms = computeRmsRange(lowOut, 4096, 12288);
+		const double highRms = computeRmsRange(highOut, 4096, 12288);
+		check(lowRms > 0.05 && lowRms > highRms * 4.0,
+		      "LPF rolloff failed (120Hz=" + std::to_string(lowRms) + ", 9kHz=" + std::to_string(highRms) + ")");
+		fxLpf->releaseResources();
+		fxLpf->setPlayHead(nullptr);
+		std::cout << "  [PASS] LPF rolloff (120Hz rms=" << lowRms << " vs 9kHz rms=" << highRms << ")\n";
+	}
+
+	// 3. Delay echo & ping-pong via host VST3 parameters
+	{
+		auto fxDelay = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 128);
+		fxDelay->setPlayHead(&playHead);
+		fxDelay->prepareToPlay(44100.0, 128);
+		setHostParamNorm(*fxDelay, "Delay Feedback", 0.75f);
+		setHostParamNorm(*fxDelay, "Delay Rate", 0.65f);
+		setHostParamNorm(*fxDelay, "Delay Ping-Pong", 1.0f);
+		pumpMessageLoop(35);
+
+		const auto echoOut = processFxImpulseAndSilence(*fxDelay, playHead, 44100.0, 128, 32768);
+		const double tailRms = computeRmsRange(echoOut, 2048, 32768);
+		check(tailRms > 0.005, "Delay echo tail too quiet (" + std::to_string(tailRms) + ")");
+
+		// Verify ping-pong produces distinct L/R echo channels
+		double channelDiffSq = 0.0;
+		for (std::size_t f = 2048; f < echoOut.size() / 2; ++f) {
+			const double d = static_cast<double>(echoOut[f * 2]) - static_cast<double>(echoOut[f * 2 + 1]);
+			channelDiffSq += d * d;
+		}
+		check(channelDiffSq > 1e-4, "Delay ping-pong L/R channels were identical");
+		fxDelay->releaseResources();
+		fxDelay->setPlayHead(nullptr);
+		std::cout << "  [PASS] Delay echo tail + ping-pong L/R (rms=" << tailRms << ")\n";
+	}
+
+	// 4. Reverb tail via host VST3 parameters
+	{
+		auto fxRev = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 128);
+		fxRev->setPlayHead(&playHead);
+		fxRev->prepareToPlay(44100.0, 128);
+		setHostParamNorm(*fxRev, "Reverb Model", 0.5f); // Mutable (index 1 of 3 choices -> 0.5 normalized)
+		setHostParamNorm(*fxRev, "Reverb Send", 0.8f);
+		setHostParamNorm(*fxRev, "Reverb Room Size", 0.85f);
+		pumpMessageLoop(35);
+
+		const auto revOut = processFxImpulseAndSilence(*fxRev, playHead, 44100.0, 128, 16384);
+		const double revTail = computeRmsRange(revOut, 2048, 16384);
+		check(revTail > 0.002, "Reverb tail too quiet (" + std::to_string(revTail) + ")");
+		fxRev->releaseResources();
+		fxRev->setPlayHead(nullptr);
+		std::cout << "  [PASS] Reverb tail (rms=" << revTail << ")\n";
+	}
+
+	// 5. Compressor gain reduction & state round-trip
+	{
+		auto fxComp = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 128);
+		fxComp->setPlayHead(&playHead);
+		fxComp->prepareToPlay(44100.0, 128);
+
+		const auto uncompOut = processFxSine(*fxComp, playHead, 44100.0, 128, 16384, 440.0, 0.7f);
+		const double uncompRms = computeRmsRange(uncompOut, 4096, 16384);
+
+		setHostParamNorm(*fxComp, "Compressor Threshold", 0.9f);
+		setHostParamNorm(*fxComp, "Compressor Ratio", 0.9f);
+		pumpMessageLoop(35);
+
+		const auto compOut = processFxSine(*fxComp, playHead, 44100.0, 128, 16384, 440.0, 0.7f);
+		const double compRms = computeRmsRange(compOut, 4096, 16384);
+		check(compRms < uncompRms * 0.85,
+		      "Compressor did not reduce loud signal (uncomp=" + std::to_string(uncompRms) +
+		          ", comp=" + std::to_string(compRms) + ")");
+
+		// Also tweak LPF (disable compressor first so dry passband level stays near 0.28) and verify state round-trip
+		setHostParamNorm(*fxComp, "Compressor Bypass", 1.0f);
+		setHostParamNorm(*fxComp, "LPF Frequency", 0.45f);
+		pumpMessageLoop(35);
+		(void)processFxSine(*fxComp, playHead, 44100.0, 128, 2048, 440.0, 0.4f);
+
+		juce::MemoryBlock fxState;
+		fxComp->getStateInformation(fxState);
+		check(fxState.getSize() > 100, "DelugeFX getStateInformation returned empty state");
+		fxComp->releaseResources();
+		fxComp->setPlayHead(nullptr);
+
+		auto fx2 = loadVst3Bundle(fmtMgr, fxPath, 44100.0, 128);
+		fx2->setStateInformation(fxState.getData(), static_cast<int>(fxState.getSize()));
+		pumpMessageLoop(35);
+		fx2->setPlayHead(&playHead);
+		fx2->prepareToPlay(44100.0, 128);
+		(void)processFxSine(*fx2, playHead, 44100.0, 128, 2048, 120.0);
+
+		const auto rtLow = processFxSine(*fx2, playHead, 44100.0, 128, 12288, 120.0);
+		const auto rtHigh = processFxSine(*fx2, playHead, 44100.0, 128, 12288, 9000.0);
+		const double rtLowRms = computeRmsRange(rtLow, 4096, 12288);
+		const double rtHighRms = computeRmsRange(rtHigh, 4096, 12288);
+		check(rtLowRms > 0.05 && rtLowRms > rtHighRms * 4.0,
+		      "DelugeFX state round-trip did not preserve LPF rolloff (low=" + std::to_string(rtLowRms) +
+		          ", high=" + std::to_string(rtHighRms) + ")");
+		fx2->releaseResources();
+		fx2->setPlayHead(nullptr);
+		std::cout << "  [PASS] Compressor GR + FX state round-trip (comp=" << compRms << " vs dry=" << uncompRms << ")\n";
+	}
+	fx->setPlayHead(nullptr);
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+	bool noGui = false;
+	std::vector<std::string> positional;
+	for (int i = 1; i < argc; ++i) {
+		const std::string_view arg(argv[i]);
+		if (arg == "--no-gui") {
+			noGui = true;
+		}
+		else {
+			positional.emplace_back(arg);
+		}
+	}
+
+	if (positional.size() != 3) {
+		std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] <DelugeSynth.vst3> <DelugeFX.vst3> <fixtures_dir>\n";
+		return 2;
+	}
+
+	try {
+		juce::ScopedJuceInitialiser_GUI juceInit;
+		juce::AudioPluginFormatManager fmtMgr;
+		fmtMgr.addDefaultFormats();
+
+		const std::filesystem::path synthPath = std::filesystem::weakly_canonical(positional[0]);
+		const std::filesystem::path fxPath = std::filesystem::weakly_canonical(positional[1]);
+		const std::filesystem::path fixturesDir = std::filesystem::weakly_canonical(positional[2]);
+
+		runSynthTests(fmtMgr, synthPath, fixturesDir, noGui);
+		runFxTests(fmtMgr, fxPath, noGui);
+
+		std::cout << "ALL VST3 SMOKE HOST CHECKS PASSED\n";
+		return 0;
+	}
+	catch (const std::exception& e) {
+		std::cerr << "FAIL: " << e.what() << '\n';
+		return 1;
+	}
+}

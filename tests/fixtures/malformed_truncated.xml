@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sound
+	firmwareVersion="c1.3.0"
+	earliestCompatibleFirmware="4.1.0"
+	polyphonic="poly"
+	mode="subtractive">
+	<osc1 type="saw" transpose="0"
+	<defaultParams
+		oscAVolume="0x7FFFFFFF"
+		volume="0x50000000">
+		<envelope1 attack="0x80000000" sustain="0x7FFF

@@ -1,0 +1,30 @@
+# Build & CMake artifacts
+build/
+out/
+cmake-build-*/
+_deps/
+CMakeUserPresets.json
+
+# IDE & editor caches
+.cache/
+.clangd/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+compile_commands.json
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# Compiled / test outputs
+*.vst3
+*.a
+*.so
+*.dylib
+*.o
+*.obj
+Testing/
+Temporary/

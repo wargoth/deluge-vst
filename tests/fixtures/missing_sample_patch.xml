@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sound
+	firmwareVersion="c1.3.0"
+	earliestCompatibleFirmware="4.1.0"
+	polyphonic="poly"
+	voicePriority="1"
+	mode="subtractive"
+	modFXType="none"
+	lpfMode="24dB"
+	hpfMode="HPLadder"
+	filterRoute="H2L"
+	maxVoices="8">
+	<osc1
+		type="sample"
+		loopMode="1"
+		reversed="0"
+		timeStretchEnable="0"
+		timeStretchAmount="0"
+		fileName="SAMPLES/Synth/MissingPiano_C3.WAV">
+		<zone
+			startSamplePos="128"
+			endSamplePos="44100"
+			startLoopPos="1024"
+			endLoopPos="22050" />
+	</osc1>
+	<osc2
+		type="wavetable"
+		transpose="0"
+		cents="0"
+		retrigPhase="-1">
+		<wavetableRanges>
+			<wavetableRange
+				rangeTopNote="60"
+				fileName="SAMPLES/Wavetables/MissingBasic.WAV" />
+			<wavetableRange
+				fileName="SAMPLES/Wavetables/MissingBright.WAV" />
+		</wavetableRanges>
+	</osc2>
+	<lfo1 type="triangle" syncLevel="0" syncType="0" />
+	<lfo2 type="triangle" syncLevel="0" syncType="0" />
+	<lfo3 type="triangle" syncLevel="0" syncType="0" />
+	<lfo4 type="triangle" syncLevel="0" syncType="0" />
+	<unison num="1" detune="8" spread="0" />
+	<defaultParams
+		portamento="0x80000000"
+		compressorShape="0xDC28F5B2"
+		oscAVolume="0x7FFFFFFF"
+		oscAPulseWidth="0x00000000"
+		oscAWavetablePosition="0x00000000"
+		oscBVolume="0x80000000"
+		oscBPulseWidth="0x00000000"
+		oscBWavetablePosition="0x00000000"
+		noiseVolume="0x80000000"
+		volume="0x50000000"
+		pan="0x00000000"
+		lpfFrequency="0x7FFFFFFF"
+		lpfResonance="0x80000000"
+		hpfFrequency="0x80000000"
+		hpfResonance="0x80000000"
+		lfo1Rate="0x10000000"
+		lfo2Rate="0x00000000"
+		lfo3Rate="0x00000000"
+		lfo4Rate="0x00000000"
+		modulator1Amount="0x80000000"
+		modulator1Feedback="0x80000000"
+		modulator2Amount="0x80000000"
+		modulator2Feedback="0x80000000"
+		carrier1Feedback="0x80000000"
+		carrier2Feedback="0x80000000"
+		modFXRate="0x00000000"
+		modFXDepth="0x00000000"
+		delayRate="0x00000000"
+		delayFeedback="0x80000000"
+		reverbAmount="0x80000000"
+		arpeggiatorRate="0x00000000"
+		stutterRate="0x00000000"
+		sampleRateReduction="0x80000000"
+		bitCrush="0x80000000"
+		modFXOffset="0x00000000"
+		modFXFeedback="0x00000000"
+		compressorThreshold="0x00000000"
+		lpfMorph="0x80000000"
+		hpfMorph="0x80000000"
+		waveFold="0x80000000">
+		<envelope1
+			attack="0x80000000"
+			decay="0xE6666654"
+			sustain="0x7FFFFFFF"
+			release="0xA0000000" />
+		<envelope2
+			attack="0x80000000"
+			decay="0xD0000000"
+			sustain="0x00000000"
+			release="0xB0000000" />
+		<envelope3
+			attack="0x80000000"
+			decay="0x80000000"
+			sustain="0x7FFFFFFF"
+			release="0x80000000" />
+		<envelope4
+			attack="0x80000000"
+			decay="0x80000000"
+			sustain="0x7FFFFFFF"
+			release="0x80000000" />
+		<patchCables>
+			<patchCable
+				source="velocity"
+				destination="volume"
+				polarity="bipolar"
+				amount="0x3FFFFFE8" />
+		</patchCables>
+		<equalizer
+			bass="0x00000000"
+			treble="0x00000000"
+			bassFrequency="0x00000000"
+			trebleFrequency="0x00000000" />
+	</defaultParams>
+	<arpeggiator
+		mode="off"
+		syncLevel="0"
+		numOctaves="2"
+		syncType="0"
+		arpMode="off"
+		chordType="0"
+		noteMode="up"
+		octaveMode="up"
+		mpeVelocity="off" />
+</sound>
