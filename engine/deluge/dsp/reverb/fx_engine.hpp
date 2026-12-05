@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <utility>
 
 namespace deluge::dsp {
 constexpr float OnePole(float& out, float in, float coefficient) {
@@ -77,7 +78,7 @@ public:
 		case LFO_2:
 			return lfo_.values()[1];
 		}
-		__builtin_unreachable();
+		std::unreachable();
 	}
 
 private:

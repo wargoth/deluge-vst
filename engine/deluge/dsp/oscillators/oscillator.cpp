@@ -416,11 +416,11 @@ doSaw:
 						int32_t numSamplesThisOscSyncSession = numSamples;
 						auto storeVectorWaveForOneSync = [&](int32_t const* const bufferEndThisSyncRender,
 						                                     uint32_t phase, int32_t* __restrict__ writePos) {
-							int32x4_t valueVector;
 							do {
-								std::tie(valueVector, phase) = waveRenderingFunctionPulse(
+								auto [valueVec, nextPhase] = waveRenderingFunctionPulse(
 								    phase, phaseIncrement, phaseToAdd, table, tableSizeMagnitude);
-								vst1q_s32(writePos, valueVector);
+								phase = nextPhase;
+								vst1q_s32(writePos, valueVec.vec());
 								writePos += 4;
 							} while (writePos < bufferEndThisSyncRender);
 						};
@@ -474,11 +474,11 @@ callRenderWave:
 			int32_t numSamplesThisOscSyncSession = numSamples;
 			auto storeVectorWaveForOneSync = //<
 			    [&](int32_t const* const bufferEndThisSyncRender, uint32_t phase, int32_t* __restrict__ writePos) {
-				    int32x4_t valueVector;
 				    do {
-					    std::tie(valueVector, phase) =
+					    auto [valueVec, nextPhase] =
 					        waveRenderingFunctionGeneral(phase, phaseIncrement, phaseToAdd, table, tableSizeMagnitude);
-					    vst1q_s32(writePos, valueVector);
+					    phase = nextPhase;
+					    vst1q_s32(writePos, valueVec.vec());
 					    writePos += 4;
 				    } while (writePos < bufferEndThisSyncRender);
 			    };

@@ -388,12 +388,12 @@ double ConvertFromIeeeExtended(unsigned char* bytes /* LCN */);
 int32_t divide_round_negative(int32_t dividend, int32_t divisor);
 
 [[gnu::always_inline]] inline uint32_t swapEndianness32(uint32_t input) {
-	return __builtin_bswap32(input);
+	return std::byteswap<uint32_t>(input);
 }
 
 [[gnu::always_inline]] inline uint32_t swapEndianness2x16(uint32_t input) {
-	return (static_cast<uint32_t>(__builtin_bswap16(static_cast<uint16_t>(input & 0xFFFFu))))
-	       | (static_cast<uint32_t>(__builtin_bswap16(static_cast<uint16_t>(input >> 16))) << 16);
+	return (static_cast<uint32_t>(std::byteswap<uint16_t>(static_cast<uint16_t>(input & 0xFFFFu))))
+	       | (static_cast<uint32_t>(std::byteswap<uint16_t>(static_cast<uint16_t>(input >> 16))) << 16);
 }
 
 [[gnu::always_inline]] inline int32_t getMagnitudeOld(uint32_t input) {

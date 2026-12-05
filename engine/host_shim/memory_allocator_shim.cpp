@@ -11,7 +11,7 @@ void* allocLowSpeed(uint32_t requiredSize, void* thingNotToStealFrom) {
 
 extern "C" {
 void* delugeAlloc(unsigned int requiredSize, bool /*mayUseOnChipRam*/) {
-	return deluge::vst::alignedAlloc(requiredSize, alignof(std::max_align_t));
+	return deluge::vst::alignedAlloc(requiredSize);
 }
 
 void delugeDealloc(void* address) {

@@ -24,7 +24,7 @@ namespace detail {
 void recordRtAllocViolationFromGlobalNew(bool isDealloc, std::size_t bytes) noexcept;
 } // namespace detail
 
-void* alignedAlloc(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) noexcept;
+void* alignedAlloc(std::size_t size, std::size_t alignment = __STDCPP_DEFAULT_NEW_ALIGNMENT__) noexcept;
 void alignedFree(void* ptr) noexcept;
 std::size_t alignedAllocSize(void const* ptr) noexcept;
 

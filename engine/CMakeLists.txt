@@ -36,6 +36,22 @@ target_link_libraries(deluge_core
         deluge_build_options
 )
 
+if((CMAKE_CXX_COMPILER_ID STREQUAL "MSVC") OR (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        target_compile_options(deluge_core PRIVATE
+            -Wno-unknown-attributes
+            -Wno-deprecated-declarations
+            -Wno-unused-parameter
+            $<$<COMPILE_LANGUAGE:CXX>:-Wno-c99-designator>
+            $<$<COMPILE_LANGUAGE:CXX>:-Wno-gnu-statement-expression>
+            -Wno-missing-field-initializers
+            -Wno-sign-compare
+        )
+    else()
+        target_compile_options(deluge_core PRIVATE /wd4100)
+    endif()
+endif()
+
 set_target_properties(deluge_core PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )

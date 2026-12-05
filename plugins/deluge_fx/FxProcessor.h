@@ -69,7 +69,7 @@ public:
 
 	int32_t getShiftAmountForSaturation() const { return (clippingAmount >= 3) ? (clippingAmount - 3) : 0; }
 
-	[[gnu::always_inline]] q31_t saturate(q31_t data, uint32_t* workingValue, int32_t shiftAmount) {
+	inline q31_t saturate(q31_t data, uint32_t* workingValue, int32_t shiftAmount) {
 		return getTanHAntialiased(data, workingValue, 3 + clippingAmount) << shiftAmount;
 	}
 

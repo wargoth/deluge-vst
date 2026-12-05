@@ -17,6 +17,7 @@
 
 #include "util/fast_pythag.h"
 #include <algorithm>
+#include <bit>
 #include <limits>
 
 namespace {
@@ -70,7 +71,7 @@ int32_t fastPythag(int32_t x, int32_t y) {
 	// The table's indexed by small / big in 256ths. Drop low bits of large inputs first so the division stays
 	// 32-bit (the Deluge has no hardware divider, let alone a 64-bit one): with big under 2^23, the rounded
 	// numerator below can't overflow, and big still keeps 22+ significant bits - far more than the index needs.
-	int32_t shift = std::max(0, 9 - __builtin_clz(big));
+	int32_t shift = std::max(0, 9 - static_cast<int32_t>(std::countl_zero(big)));
 	uint32_t bigReduced = big >> shift;
 	uint32_t smallReduced = small >> shift;
 	uint32_t ratio = ((smallReduced << 8) + (bigReduced >> 1)) / bigReduced; // Rounded; 0 to 256 as small <= big

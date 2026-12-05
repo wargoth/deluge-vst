@@ -14,15 +14,15 @@ public:
 	}
 
 	void* allocMaxSpeed(std::uint32_t requiredSize, void* /*thingNotToStealFrom*/ = nullptr) noexcept {
-		return deluge::vst::alignedAlloc(requiredSize, alignof(std::max_align_t));
+		return deluge::vst::alignedAlloc(requiredSize);
 	}
 
 	void* allocLowSpeed(std::uint32_t requiredSize, void* /*thingNotToStealFrom*/ = nullptr) noexcept {
-		return deluge::vst::alignedAlloc(requiredSize, alignof(std::max_align_t));
+		return deluge::vst::alignedAlloc(requiredSize);
 	}
 
 	void* allocExternal(std::uint32_t requiredSize) noexcept {
-		return deluge::vst::alignedAlloc(requiredSize, alignof(std::max_align_t));
+		return deluge::vst::alignedAlloc(requiredSize);
 	}
 
 	template <typename T>

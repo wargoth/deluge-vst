@@ -190,7 +190,6 @@ TEST_CASE("FxProcessingTest: dry unity gain, THD, all FX stages, state round-tri
 		{
 			deluge::vst::RtAllocGuard rtGuard;
 			for (int m = 1; m <= 7; ++m) {
-				INFO("ModFX mode: " << m);
 				setParamDenorm(fx, "modfx_type", static_cast<float>(m));
 				setParamNorm(fx, "modfx_depth", 0.75f);
 				setParamNorm(fx, "modfx_rate", 0.6f);

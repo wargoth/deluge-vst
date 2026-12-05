@@ -37,6 +37,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string.h>
+#include <utility>
 
 extern "C" {
 #include "RZA1/uart/sio_char.h"
@@ -719,7 +720,7 @@ char const* oscTypeToString(OscType oscType) {
 		return "dx7";
 
 	default:
-		__builtin_unreachable();
+		std::unreachable();
 	}
 }
 
@@ -1263,7 +1264,7 @@ char const* sequenceDirectionModeToString(SequenceDirection sequenceDirectionMod
 		return "none";
 
 	default:
-		__builtin_unreachable();
+		std::unreachable();
 		return "";
 	}
 }
@@ -1295,7 +1296,7 @@ char const* launchStyleToString(LaunchStyle launchStyle) {
 		return "once";
 
 	default:
-		__builtin_unreachable();
+		std::unreachable();
 		return "";
 	}
 }
@@ -1327,17 +1328,31 @@ char const* getInstrumentFolder(OutputType outputType) {
 	}
 }
 
+namespace {
+bool strCaseEqual(char const* a, char const* b) {
+	if (!a || !b) {
+		return false;
+	}
+	while (*a && *b) {
+		if (!charCaseEqual(*a++, *b++)) {
+			return false;
+		}
+	}
+	return *a == *b;
+}
+} // namespace
+
 bool isAudioFilename(char const* filename) {
 	if (filename[0] == '.') {
 		return false;
 	}
 	auto* dotPos = strrchr(filename, '.');
-	return (!strcasecmp(dotPos, ".WAV") || !strcasecmp(dotPos, ".AIF") || !strcasecmp(dotPos, ".AIFF"));
+	return (strCaseEqual(dotPos, ".WAV") || strCaseEqual(dotPos, ".AIF") || strCaseEqual(dotPos, ".AIFF"));
 }
 
 bool isAiffFilename(char const* filename) {
 	auto* dotPos = strrchr(filename, '.');
-	return (dotPos != NULL && (!strcasecmp(dotPos, ".AIF") || !strcasecmp(dotPos, ".AIFF")));
+	return (strCaseEqual(dotPos, ".AIF") || strCaseEqual(dotPos, ".AIFF"));
 }
 
 int32_t lookupReleaseRate(int32_t input) {

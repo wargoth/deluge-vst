@@ -19,10 +19,16 @@
 #include <argon.hpp>
 #include <cstring>
 #include <limits>
-#include <utility>
+
+// Return aggregate preserving alignof(Argon<int32_t>) == 16 on Windows x64 ABI
+// (MSVC std::pair's __declspec(empty_bases) layout collapses alignment to 8).
+struct VectorWaveResult {
+	Argon<int32_t> value;
+	uint32_t phase;
+};
 
 // Renders 4 wave values (a "vector") together in one go.
-[[gnu::always_inline]] static inline std::pair<Argon<int32_t>, uint32_t> //<
+[[gnu::always_inline]] static inline VectorWaveResult //<
 waveRenderingFunctionGeneral(uint32_t phase, int32_t phaseIncrement, uint32_t _phaseToAdd, const int16_t* table,
                              int32_t tableSizeMagnitude) {
 	Argon<uint32_t> readValue = 0U;
@@ -50,7 +56,7 @@ waveRenderingFunctionGeneral(uint32_t phase, int32_t phaseIncrement, uint32_t _p
 }
 
 // Renders 4 wave values (a "vector") together in one go - special case for pulse waves with variable width.
-[[gnu::always_inline]] static inline std::pair<Argon<int32_t>, uint32_t> //<
+[[gnu::always_inline]] static inline VectorWaveResult //<
 waveRenderingFunctionPulse(uint32_t phase, int32_t phaseIncrement, uint32_t phaseToAdd, const int16_t* table,
                            int32_t tableSizeMagnitude) {
 

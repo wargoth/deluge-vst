@@ -1,7 +1,14 @@
 #include "host_shim/memory_shim.h"
 
+#include <algorithm>
 #include <atomic>
+#include <bit>
+#include <cassert>
 #include <cstdlib>
+#include <limits>
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
 
 namespace deluge::vst {
 
@@ -29,6 +36,9 @@ void recordRtAllocViolation(bool isDealloc, std::size_t bytes) noexcept {
 	}
 }
 
+constexpr std::size_t kMinAllocAlignment = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+constexpr std::size_t kMaxPowerOfTwoAlignment = std::size_t{1} << (sizeof(std::size_t) * 8 - 1);
+
 struct AllocHeader {
 	std::size_t alignment;
 	std::size_t size;
@@ -38,6 +48,10 @@ void* rawAlloc(std::size_t size, std::size_t alignment) noexcept {
 	if (size == 0) {
 		size = 1;
 	}
+#if defined(_WIN32)
+	assert(std::has_single_bit(alignment) && alignment >= kMinAllocAlignment);
+	return _aligned_malloc(size, alignment);
+#else
 	if (alignment <= alignof(std::max_align_t)) {
 		return std::malloc(size);
 	}
@@ -49,10 +63,15 @@ void* rawAlloc(std::size_t size, std::size_t alignment) noexcept {
 		return nullptr;
 	}
 	return p;
+#endif
 }
 
 void rawFree(void* ptr) noexcept {
+#if defined(_WIN32)
+	_aligned_free(ptr);
+#else
 	std::free(ptr);
+#endif
 }
 } // namespace
 
@@ -98,11 +117,18 @@ void* alignedAlloc(std::size_t size, std::size_t alignment) noexcept {
 	if (size == 0) {
 		size = 1;
 	}
-	if (alignment < alignof(std::max_align_t)) {
-		alignment = alignof(std::max_align_t);
+	if (alignment > kMaxPowerOfTwoAlignment) {
+		return nullptr;
+	}
+	alignment = std::bit_ceil(std::max(alignment, kMinAllocAlignment));
+	if (alignment > (std::numeric_limits<std::size_t>::max)() - sizeof(AllocHeader) + 1) {
+		return nullptr;
 	}
 	// Round up header offset to preserve requested alignment for the returned user pointer.
 	const std::size_t headerOffset = (sizeof(AllocHeader) + alignment - 1) & ~(alignment - 1);
+	if (size > (std::numeric_limits<std::size_t>::max)() - headerOffset) {
+		return nullptr;
+	}
 	const std::size_t totalSize = headerOffset + size;
 	void* raw = rawAlloc(totalSize, alignment);
 	if (!raw) {

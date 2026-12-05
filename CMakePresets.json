@@ -86,6 +86,47 @@
         "CMAKE_OSX_ARCHITECTURES": "arm64;x86_64",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "12.0"
       }
+    },
+    {
+      "name": "windows-clangcl-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl"
+      }
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "displayName": "Windows ClangCL Debug (Ninja, Bounds Check)",
+      "inherits": "windows-clangcl-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "DELUGE_VST_ENABLE_DSP_BOUNDS_CHECK": "ON"
+      }
+    },
+    {
+      "name": "windows-clangcl-release",
+      "displayName": "Windows ClangCL Release (Ninja)",
+      "inherits": "windows-clangcl-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-clangcl-asan",
+      "displayName": "Windows ClangCL ASan (Ninja, RelWithDebInfo, Bounds Check)",
+      "inherits": "windows-clangcl-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "DELUGE_VST_ENABLE_ASAN": "ON",
+        "DELUGE_VST_ENABLE_DSP_BOUNDS_CHECK": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -108,6 +149,18 @@
     {
       "name": "macos-release",
       "configurePreset": "macos-release"
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "configurePreset": "windows-clangcl-debug"
+    },
+    {
+      "name": "windows-clangcl-release",
+      "configurePreset": "windows-clangcl-release"
+    },
+    {
+      "name": "windows-clangcl-asan",
+      "configurePreset": "windows-clangcl-asan"
     }
   ],
   "testPresets": [
@@ -142,6 +195,27 @@
     {
       "name": "macos-release",
       "configurePreset": "macos-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-clangcl-debug",
+      "configurePreset": "windows-clangcl-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-clangcl-release",
+      "configurePreset": "windows-clangcl-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-clangcl-asan",
+      "configurePreset": "windows-clangcl-asan",
       "output": {
         "outputOnFailure": true
       }

@@ -1,5 +1,6 @@
 #pragma once
 #include "definitions_cxx.hpp"
+#include <cctype>
 #include <cstring>
 
 extern "C" {
@@ -23,7 +24,7 @@ public:
 		size_t removed = 0;
 		// upto size, not below it -- we want the null as well
 		for (size_t i = 0; i <= size(); i++) {
-			if (isspace(buf_[i])) {
+			if (std::isspace(static_cast<unsigned char>(buf_[i]))) {
 				removed++;
 			}
 			else {

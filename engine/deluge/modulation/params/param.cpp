@@ -24,6 +24,7 @@
 #include "model/song/song.h"
 #include "util/container/enum_to_string_map.hpp"
 #include <cstring>
+#include <utility>
 
 namespace deluge::modulation::params {
 
@@ -175,7 +176,7 @@ char const* getPatchedParamShortName(ParamType type) {
 		return NAMES[type];
 	}
 	else {
-		__builtin_unreachable();
+		std::unreachable();
 		return nullptr;
 	}
 }

@@ -19,7 +19,7 @@
 #include "engine.h"
 #include "math_lut.h"
 
-#ifdef _MSC_VER
+#if defined(_MSC_VER) && (_MSC_VER < 1800)
 #define exp2(arg) pow(2.0, arg)
 #endif
 

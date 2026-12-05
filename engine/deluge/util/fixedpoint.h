@@ -217,8 +217,7 @@ static inline int32_t subtract_saturate(int32_t a, int32_t b) {
 }
 
 inline int32_t clz(uint32_t input) {
-	// ARM `clz` returns 32 for 0; __builtin_clz(0) is UB. Match the hardware.
-	return input ? __builtin_clz(input) : 32;
+	return static_cast<int32_t>(std::countl_zero(input));
 }
 
 [[gnu::always_inline]] constexpr q31_t q31_from_float(float value) {

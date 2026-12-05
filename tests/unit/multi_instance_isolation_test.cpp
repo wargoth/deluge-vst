@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -193,9 +194,35 @@ TEST_CASE("RtAllocGuard traps allocations and deallocations in test harness", "[
 		void* p = deluge::vst::alignedAlloc(64, 64);
 		REQUIRE(p != nullptr);
 		deluge::vst::alignedFree(p);
+
+		void* pDefault = deluge::vst::alignedAlloc(32);
+		REQUIRE(pDefault != nullptr);
+		REQUIRE((reinterpret_cast<std::uintptr_t>(pDefault) % __STDCPP_DEFAULT_NEW_ALIGNMENT__) == 0);
+		deluge::vst::alignedFree(pDefault);
+
 		if (deluge::vst::hasGlobalNewRtTrap()) {
 			std::vector<int> v(100, 42);
 			REQUIRE(v.size() == 100);
+
+			void* a1 = ::operator new(128, std::align_val_t{64});
+			REQUIRE(a1 != nullptr);
+			REQUIRE((reinterpret_cast<std::uintptr_t>(a1) % 64) == 0);
+			::operator delete(a1, 128, std::align_val_t{64});
+
+			void* a2 = ::operator new(128, std::align_val_t{64});
+			REQUIRE(a2 != nullptr);
+			REQUIRE((reinterpret_cast<std::uintptr_t>(a2) % 64) == 0);
+			::operator delete(a2, std::align_val_t{64});
+
+			void* aBoundary = ::operator new(64, std::align_val_t{__STDCPP_DEFAULT_NEW_ALIGNMENT__});
+			REQUIRE(aBoundary != nullptr);
+			REQUIRE((reinterpret_cast<std::uintptr_t>(aBoundary) % __STDCPP_DEFAULT_NEW_ALIGNMENT__) == 0);
+			::operator delete(aBoundary, std::align_val_t{__STDCPP_DEFAULT_NEW_ALIGNMENT__});
+
+			void* aArray = ::operator new[](128, std::align_val_t{64});
+			REQUIRE(aArray != nullptr);
+			REQUIRE((reinterpret_cast<std::uintptr_t>(aArray) % 64) == 0);
+			::operator delete[](aArray, std::align_val_t{64});
 		}
 	}
 #if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
@@ -217,12 +244,12 @@ TEST_CASE("RtAllocGuard traps allocations and deallocations in test harness", "[
 #endif
 	);
 	if (deluge::vst::hasGlobalNewRtTrap()) {
-		REQUIRE(deluge::vst::getRtAllocViolationCount() >= 2);
-		REQUIRE(deluge::vst::getRtDeallocViolationCount() >= 2);
+		REQUIRE(deluge::vst::getRtAllocViolationCount() >= 7);
+		REQUIRE(deluge::vst::getRtDeallocViolationCount() >= 7);
 	}
 	else {
-		REQUIRE(deluge::vst::getRtAllocViolationCount() == 1);
-		REQUIRE(deluge::vst::getRtDeallocViolationCount() == 1);
+		REQUIRE(deluge::vst::getRtAllocViolationCount() == 2);
+		REQUIRE(deluge::vst::getRtDeallocViolationCount() == 2);
 	}
 	deluge::vst::resetRtAllocViolationCounts();
 }

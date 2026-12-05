@@ -44,3 +44,16 @@ All third-party dependencies are fetched via CMake `FetchContent` using immutabl
    - Heap allocations or `FREEZE_WITH_ERROR` on audio paths (must remain RT-safe),
    - 32-bit pointer/alignment assumptions or Argon 4-lane OOB stores.
 4. Port relevant bugfixes into `engine/deluge/`, update the base commit SHA in this file and `engine/upstream-manifest.txt`, and re-run `audit-globals.sh`, `linux-asan`, `linux-tsan`, and `linux-release` suites.
+
+### Portable C++23 / Windows Portability Adjustments in `engine/deluge/`
+
+To support native Windows builds (`clang-cl` / UCRT) cleanly alongside Linux/macOS without altering DSP behavior:
+- `util/functions.h`: replaced `__builtin_bswap32`/`__builtin_bswap16` with C++23 `std::byteswap`.
+- `util/fixedpoint.h` & `util/fast_pythag.cpp`: replaced `__builtin_clz` with C++23 `std::countl_zero`.
+- `dsp/reverb/fx_engine.hpp`, `modulation/params/param.cpp`, `util/functions.cpp`: replaced `__builtin_unreachable()` with C++23 `std::unreachable()`.
+- `util/functions.cpp`: replaced POSIX `strcasecmp` in `isAudioFilename`/`isAiffFilename` with an ASCII `strCaseEqual` helper reusing `charCaseEqual` (with null guards).
+- `dsp/dx/math_lut.cpp`: guarded the legacy `#ifdef _MSC_VER` `exp2` -> `pow` macro with `_MSC_VER < 1800` so modern Windows toolchains use standard C99/C++23 `exp2()`.
+- `dsp/dx/env.cpp`: added `#include <algorithm>` for `std::min` under MSVC STL.
+- `storage/DX7Cartridge.h`: added `#include <array>` and `#include <cstddef>` for `std::array` and `std::byte`.
+- `util/d_stringbuf.h`: added `#include <cctype>` and qualified `std::isspace(static_cast<unsigned char>(...))` (fixes missing UCRT header and negative-`char` UB).
+- `dsp/oscillators/basic_waves.cpp`, `dsp/oscillators/oscillator.cpp`, & `processing/vector_rendering_function.h`: replaced `std::pair<Argon<int32_t>, uint32_t>` return + `std::tie(...)` with a 16-byte-aligned `VectorWaveResult` struct + structured bindings (`[valueVec, nextPhase]`), fixing a clang-cl/MSVC ABI crash where `std::pair` collapsed `alignof(Argon<int32_t>)` from 16 to 8 and caused unaligned `movdqa` faults in unoptimized Debug builds.

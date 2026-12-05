@@ -1,33 +1,7 @@
 #include "host_shim/memory_shim.h"
 
 #include <cstddef>
-#include <cstdlib>
 #include <new>
-
-namespace {
-
-void* trapRawAlloc(std::size_t size, std::size_t alignment) noexcept {
-	if (size == 0) {
-		size = 1;
-	}
-	if (alignment <= alignof(std::max_align_t)) {
-		return std::malloc(size);
-	}
-	if (alignment < sizeof(void*)) {
-		alignment = sizeof(void*);
-	}
-	void* p = nullptr;
-	if (posix_memalign(&p, alignment, size) != 0) {
-		return nullptr;
-	}
-	return p;
-}
-
-void trapRawFree(void* ptr) noexcept {
-	std::free(ptr);
-}
-
-} // namespace
 
 #if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
 #if defined(__has_feature)
@@ -41,9 +15,67 @@ void trapRawFree(void* ptr) noexcept {
 
 #ifndef DELUGE_VST_SANITIZER_ACTIVE
 
+#include <bit>
+#include <cstdlib>
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
+
+namespace {
+
+constexpr std::size_t kDefaultNewAlign = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+constexpr std::size_t kMaxPowerOfTwoAlignment = std::size_t{1} << (sizeof(std::size_t) * 8 - 1);
+
+void* trapRawAllocDefault(std::size_t size) noexcept {
+	return std::malloc(size ? size : 1);
+}
+
+void trapRawFreeDefault(void* ptr) noexcept {
+	std::free(ptr);
+}
+
+void* trapRawAllocAligned(std::size_t size, std::size_t alignment) noexcept {
+	if (alignment <= kDefaultNewAlign) {
+		return trapRawAllocDefault(size);
+	}
+	if (alignment > kMaxPowerOfTwoAlignment) {
+		return nullptr;
+	}
+	alignment = std::bit_ceil(alignment);
+	if (size == 0) {
+		size = 1;
+	}
+#if defined(_WIN32)
+	return _aligned_malloc(size, alignment);
+#else
+	if (alignment < sizeof(void*)) {
+		alignment = sizeof(void*);
+	}
+	void* p = nullptr;
+	if (posix_memalign(&p, alignment, size) != 0) {
+		return nullptr;
+	}
+	return p;
+#endif
+}
+
+void trapRawFreeAligned(void* ptr, std::size_t alignment) noexcept {
+	if (alignment <= kDefaultNewAlign) {
+		trapRawFreeDefault(ptr);
+		return;
+	}
+#if defined(_WIN32)
+	_aligned_free(ptr);
+#else
+	std::free(ptr);
+#endif
+}
+
+} // namespace
+
 void* operator new(std::size_t size) {
 	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(false, size);
-	void* p = trapRawAlloc(size, alignof(std::max_align_t));
+	void* p = trapRawAllocDefault(size);
 	if (!p) {
 		throw std::bad_alloc();
 	}
@@ -56,7 +88,7 @@ void* operator new[](std::size_t size) {
 
 void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
 	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(false, size);
-	return trapRawAlloc(size, alignof(std::max_align_t));
+	return trapRawAllocDefault(size);
 }
 
 void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
@@ -65,7 +97,7 @@ void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
 
 void* operator new(std::size_t size, std::align_val_t al) {
 	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(false, size);
-	void* p = trapRawAlloc(size, static_cast<std::size_t>(al));
+	void* p = trapRawAllocAligned(size, static_cast<std::size_t>(al));
 	if (!p) {
 		throw std::bad_alloc();
 	}
@@ -78,7 +110,7 @@ void* operator new[](std::size_t size, std::align_val_t al) {
 
 void* operator new(std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
 	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(false, size);
-	return trapRawAlloc(size, static_cast<std::size_t>(al));
+	return trapRawAllocAligned(size, static_cast<std::size_t>(al));
 }
 
 void* operator new[](std::size_t size, std::align_val_t al, const std::nothrow_t&) noexcept {
@@ -90,7 +122,7 @@ void operator delete(void* ptr) noexcept {
 		return;
 	}
 	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(true, 0);
-	trapRawFree(ptr);
+	trapRawFreeDefault(ptr);
 }
 
 void operator delete[](void* ptr) noexcept {
@@ -113,28 +145,32 @@ void operator delete[](void* ptr, const std::nothrow_t&) noexcept {
 	::operator delete(ptr);
 }
 
-void operator delete(void* ptr, std::align_val_t) noexcept {
-	::operator delete(ptr);
+void operator delete(void* ptr, std::align_val_t al) noexcept {
+	if (!ptr) {
+		return;
+	}
+	deluge::vst::detail::recordRtAllocViolationFromGlobalNew(true, 0);
+	trapRawFreeAligned(ptr, static_cast<std::size_t>(al));
 }
 
-void operator delete[](void* ptr, std::align_val_t) noexcept {
-	::operator delete(ptr);
+void operator delete[](void* ptr, std::align_val_t al) noexcept {
+	::operator delete(ptr, al);
 }
 
-void operator delete(void* ptr, std::size_t, std::align_val_t) noexcept {
-	::operator delete(ptr);
+void operator delete(void* ptr, std::size_t, std::align_val_t al) noexcept {
+	::operator delete(ptr, al);
 }
 
-void operator delete[](void* ptr, std::size_t, std::align_val_t) noexcept {
-	::operator delete(ptr);
+void operator delete[](void* ptr, std::size_t, std::align_val_t al) noexcept {
+	::operator delete(ptr, al);
 }
 
-void operator delete(void* ptr, std::align_val_t, const std::nothrow_t&) noexcept {
-	::operator delete(ptr);
+void operator delete(void* ptr, std::align_val_t al, const std::nothrow_t&) noexcept {
+	::operator delete(ptr, al);
 }
 
-void operator delete[](void* ptr, std::align_val_t, const std::nothrow_t&) noexcept {
-	::operator delete(ptr);
+void operator delete[](void* ptr, std::align_val_t al, const std::nothrow_t&) noexcept {
+	::operator delete(ptr, al);
 }
 
 #endif // !DELUGE_VST_SANITIZER_ACTIVE

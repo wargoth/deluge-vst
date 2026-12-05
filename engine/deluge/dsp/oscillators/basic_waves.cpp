@@ -33,10 +33,11 @@ void renderWave(const int16_t* __restrict__ table, int32_t tableSizeMagnitude, i
 
 	int32x4_t amplitudeVector = createAmplitudeVector(amplitude, amplitudeIncrement);
 	int32x4_t amplitudeIncrementVector = vdupq_n_s32(amplitudeIncrement << 1);
-	int32x4_t valueVector;
 	do {
-		std::tie(valueVector, phase) =
+		auto [valueVec, nextPhase] =
 		    waveRenderingFunctionGeneral(phase, phaseIncrement, phaseToAdd, table, tableSizeMagnitude);
+		int32x4_t valueVector = valueVec.vec();
+		phase = nextPhase;
 
 		if (applyAmplitude) {
 			int32x4_t existingDataInBuffer = vld1q_s32(outputBufferPos);
@@ -62,11 +63,12 @@ void renderPulseWave(const int16_t* __restrict__ table, int32_t tableSizeMagnitu
 
 	int32x4_t amplitudeVector = createAmplitudeVector(amplitude, amplitudeIncrement);
 	int32x4_t amplitudeIncrementVector = vdupq_n_s32(amplitudeIncrement << 1);
-	int32x4_t valueVector;
 
 	do {
-		std::tie(valueVector, phase) =
+		auto [valueVec, nextPhase] =
 		    waveRenderingFunctionPulse(phase, phaseIncrement, phaseToAdd, table, tableSizeMagnitude);
+		int32x4_t valueVector = valueVec.vec();
+		phase = nextPhase;
 
 		if (applyAmplitude) {
 			int32x4_t existingDataInBuffer = vld1q_s32(outputBufferPos);
