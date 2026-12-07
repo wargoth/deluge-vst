@@ -37,6 +37,119 @@ std::string readFileUtf8(const std::filesystem::path& p) {
 	return ss.str();
 }
 
+juce::MemoryBlock readFileBytes(const std::filesystem::path& p) {
+	std::ifstream in(p, std::ios::binary | std::ios::ate);
+	check(in.good(), "Failed to open binary file: " + p.string());
+	const std::streamoff size = in.tellg();
+	check(size >= 0, "Failed to determine file size: " + p.string());
+	in.seekg(0, std::ios::beg);
+	juce::MemoryBlock block(static_cast<std::size_t>(size));
+	if (size > 0) {
+		in.read(static_cast<char*>(block.getData()), size);
+		check(in.good(), "Failed to read binary file: " + p.string());
+	}
+	return block;
+}
+
+std::string extractVstPresetCompXml(const juce::MemoryBlock& presetBytes) {
+	constexpr std::size_t kHeaderSize = 48;
+	check(presetBytes.getSize() >= kHeaderSize + 12, "vstpreset too small");
+	const auto* data = static_cast<const std::uint8_t*>(presetBytes.getData());
+	check(std::string_view(reinterpret_cast<const char*>(data), 4) == "VST3", "Invalid vstpreset magic");
+
+	auto readI64LE = [&](std::size_t off) -> std::int64_t {
+		std::int64_t v = 0;
+		for (int b = 0; b < 8; ++b) {
+			v |= static_cast<std::int64_t>(data[off + static_cast<std::size_t>(b)]) << (b * 8);
+		}
+		return v;
+	};
+	auto readI32LE = [&](std::size_t off) -> std::int32_t {
+		std::int32_t v = 0;
+		for (int b = 0; b < 4; ++b) {
+			v |= static_cast<std::int32_t>(data[off + static_cast<std::size_t>(b)]) << (b * 8);
+		}
+		return v;
+	};
+
+	const std::int64_t listOffset = readI64LE(40);
+	check(listOffset >= static_cast<std::int64_t>(kHeaderSize) &&
+	          static_cast<std::size_t>(listOffset) <= presetBytes.getSize() - 8,
+	      "vstpreset list offset out of bounds");
+	const std::size_t listOff = static_cast<std::size_t>(listOffset);
+	check(std::string_view(reinterpret_cast<const char*>(data + listOff), 4) == "List",
+	      "Missing vstpreset List chunk");
+	const std::int32_t entryCount = readI32LE(listOff + 4);
+	check(entryCount > 0, "Empty vstpreset chunk list");
+	check(static_cast<std::size_t>(entryCount) <= (presetBytes.getSize() - listOff - 8) / 20,
+	      "Truncated vstpreset chunk list");
+
+	for (std::int32_t i = 0; i < entryCount; ++i) {
+		const std::size_t eOff = listOff + 8 + static_cast<std::size_t>(i) * 20;
+		const std::string_view id(reinterpret_cast<const char*>(data + eOff), 4);
+		const std::int64_t chunkOff = readI64LE(eOff + 4);
+		const std::int64_t chunkSize = readI64LE(eOff + 12);
+		if (id == "Comp") {
+			check(chunkOff >= static_cast<std::int64_t>(kHeaderSize) && chunkSize >= 0 &&
+			          chunkOff <= listOffset && chunkSize <= listOffset - chunkOff,
+			      "vstpreset Comp chunk bounds invalid");
+			return std::string(reinterpret_cast<const char*>(data + chunkOff),
+			                   static_cast<std::size_t>(chunkSize));
+		}
+	}
+	fail("vstpreset missing Comp chunk");
+}
+
+std::string decodeRoundTripStateXml(const juce::MemoryBlock& hostState) {
+	if (auto head = juce::AudioProcessor::getXmlFromBinary(hostState.getData(), static_cast<int>(hostState.getSize()))) {
+		if (auto* compEl = head->getChildByName("IComponent")) {
+			juce::MemoryBlock compBytes;
+			if (compBytes.fromBase64Encoding(compEl->getAllSubText())) {
+				return std::string(static_cast<const char*>(compBytes.getData()), compBytes.getSize());
+			}
+		}
+	}
+	return std::string(static_cast<const char*>(hostState.getData()), hostState.getSize());
+}
+
+std::string parsePatchNameFromStateXml(std::string_view stateBytes) {
+	// JUCE VST3 wrapper appends a binary JUCEPrivateData trailer after </delugeVstState>.
+	std::string_view xmlView = stateBytes;
+	if (const auto endTag = xmlView.rfind("</delugeVstState>"); endTag != std::string_view::npos) {
+		xmlView = xmlView.substr(0, endTag + std::string_view("</delugeVstState>").size());
+	}
+	const juce::String text(xmlView.data(), xmlView.size());
+	auto parsed = juce::XmlDocument::parse(text);
+	if (parsed != nullptr && parsed->hasTagName("delugeVstState") && parsed->hasAttribute("patchName")) {
+		return parsed->getStringAttribute("patchName").toStdString();
+	}
+	return {};
+}
+
+bool stateXmlUsesSampleOrWavetableOsc(std::string_view stateXml) {
+	const juce::String text(stateXml.data(), stateXml.size());
+	auto parsed = juce::XmlDocument::parse(text);
+	if (parsed == nullptr) {
+		return false;
+	}
+	auto* soundEl = parsed->getChildByName("sound");
+	if (soundEl == nullptr) {
+		soundEl = parsed->getChildByName("synth");
+	}
+	if (soundEl == nullptr) {
+		return false;
+	}
+	for (const char* oscTag : {"osc1", "osc2"}) {
+		if (auto* oscEl = soundEl->getChildByName(oscTag)) {
+			const auto type = oscEl->getStringAttribute("type").toLowerCase();
+			if (type == "sample" || type == "wavetable") {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 void pumpMessageLoop(int ms = 35) {
 	if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
 		mm->runDispatchLoopUntil(ms);
@@ -602,22 +715,165 @@ void runFxTests(juce::AudioPluginFormatManager& fmtMgr, const std::filesystem::p
 	fx->setPlayHead(nullptr);
 }
 
+bool loadVstPresetViaExtensions(juce::AudioPluginInstance& inst, const juce::MemoryBlock& presetBytes) {
+	struct PresetLoaderVisitor final : public juce::ExtensionsVisitor {
+		explicit PresetLoaderVisitor(const juce::MemoryBlock& bytes) : presetBytes(bytes) {}
+		void visitVST3Client(const VST3Client& client) override {
+			visited = true;
+			loaded = client.setPreset(presetBytes);
+		}
+		const juce::MemoryBlock& presetBytes;
+		bool visited{false};
+		bool loaded{false};
+	};
+	PresetLoaderVisitor visitor(presetBytes);
+	inst.getExtensions(visitor);
+	return visitor.visited && visitor.loaded;
+}
+
+void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
+                             const std::filesystem::path& synthPath,
+                             const std::vector<std::filesystem::path>& presetPaths,
+                             bool allowSilent) {
+	constexpr double kSampleRate = 44100.0;
+	constexpr int kBlockSize = 256;
+	constexpr int kTotalFrames = 44100 / 2;
+
+	for (const auto& presetPath : presetPaths) {
+		const juce::MemoryBlock presetBytes = readFileBytes(presetPath);
+		const std::string inputCompXml = extractVstPresetCompXml(presetBytes);
+		const std::string expectedPatchName = parsePatchNameFromStateXml(inputCompXml);
+		const bool isSampleOsc = stateXmlUsesSampleOrWavetableOsc(inputCompXml);
+
+		auto inst = loadVst3Bundle(fmtMgr, synthPath, kSampleRate, kBlockSize);
+		check(inst->getTotalNumOutputChannels() >= 2, "DelugeSynth must expose >= 2 output channels");
+		check(inst->acceptsMidi(), "DelugeSynth must accept MIDI");
+
+		const bool loaded = loadVstPresetViaExtensions(*inst, presetBytes);
+		check(loaded, "ExtensionsVisitor::VST3Client::setPreset returned false for " + presetPath.string());
+		pumpMessageLoop(30);
+
+		juce::MemoryBlock roundTripState;
+		inst->getStateInformation(roundTripState);
+		const std::string roundTripXml = decodeRoundTripStateXml(roundTripState);
+		const std::string roundTripPatchName = parsePatchNameFromStateXml(roundTripXml);
+		check(!roundTripPatchName.empty(),
+		      "Missing <delugeVstState patchName> in round-trip state for " + presetPath.string());
+		check(roundTripPatchName != "Init Default Synth",
+		      "DelugeSynth fell back to Init Default Synth for " + presetPath.string());
+		if (!expectedPatchName.empty()) {
+			check(roundTripPatchName == expectedPatchName,
+			      "patchName mismatch for " + presetPath.string() + ": expected '" + expectedPatchName +
+			          "', got '" + roundTripPatchName + "'");
+		}
+
+		HostPlayHead playHead;
+		playHead.setTransport(120.0, true, 0.0);
+		inst->setPlayHead(&playHead);
+		inst->prepareToPlay(kSampleRate, kBlockSize);
+		pumpMessageLoop(30);
+
+		juce::AudioBuffer<float> buf(2, kBlockSize);
+		const int noteOffFrame = static_cast<int>(kSampleRate * 0.25);
+		bool sentNoteOn = false;
+		bool sentNoteOff = false;
+		double sumSq = 0.0;
+		double peak = 0.0;
+		int pos = 0;
+
+		while (pos < kTotalFrames) {
+			const int n = std::min(kBlockSize, kTotalFrames - pos);
+			buf.setSize(2, n, false, false, true);
+			buf.clear();
+
+			juce::MidiBuffer midi;
+			if (!sentNoteOn) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+				sentNoteOn = true;
+			}
+			if (!sentNoteOff && pos >= noteOffFrame) {
+				midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+				sentNoteOff = true;
+			}
+
+			inst->processBlock(buf, midi);
+			playHead.advanceSamples(n, kSampleRate);
+
+			const float* l = buf.getReadPointer(0);
+			const float* r = buf.getReadPointer(1);
+			for (int i = 0; i < n; ++i) {
+				check(std::isfinite(l[i]) && std::isfinite(r[i]),
+				      "Non-finite audio sample for " + presetPath.string());
+				check(std::abs(l[i]) <= 4.0f && std::abs(r[i]) <= 4.0f,
+				      "Out-of-range audio sample (> 4.0) for " + presetPath.string());
+				const double dl = static_cast<double>(l[i]);
+				const double dr = static_cast<double>(r[i]);
+				sumSq += 0.5 * (dl * dl + dr * dr);
+				peak = std::max(peak, std::max(std::abs(dl), std::abs(dr)));
+			}
+			pos += n;
+		}
+
+		inst->releaseResources();
+		inst->setPlayHead(nullptr);
+		pumpMessageLoop(20);
+
+		juce::MemoryBlock postRenderState;
+		inst->getStateInformation(postRenderState);
+		const std::string postRenderXml = decodeRoundTripStateXml(postRenderState);
+		const std::string postRenderPatchName = parsePatchNameFromStateXml(postRenderXml);
+		check(!postRenderPatchName.empty() && postRenderPatchName != "Init Default Synth",
+		      "Post-render getStateInformation lost patchName for " + presetPath.string());
+		if (!expectedPatchName.empty()) {
+			check(postRenderPatchName == expectedPatchName,
+			      "Post-render patchName mismatch for " + presetPath.string() + ": expected '" +
+			          expectedPatchName + "', got '" + postRenderPatchName + "'");
+		}
+
+		const double rms = std::sqrt(sumSq / static_cast<double>(kTotalFrames));
+		if (!allowSilent && !isSampleOsc) {
+			check(rms > 1e-4,
+			      "Silent audio output (rms=" + std::to_string(rms) + ") for non-sample preset " +
+			          presetPath.string() + " (patchName=" + roundTripPatchName + ")");
+		}
+
+		std::cout << "PRESET_OK file=\"" << presetPath.filename().string() << "\" patchName=\""
+		          << roundTripPatchName << "\" sampleOsc=" << (isSampleOsc ? 1 : 0) << " rms=" << rms
+		          << " peak=" << peak << '\n';
+	}
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
 	bool noGui = false;
+	bool verifyVstPreset = false;
+	bool allowSilent = false;
 	std::vector<std::string> positional;
 	for (int i = 1; i < argc; ++i) {
 		const std::string_view arg(argv[i]);
 		if (arg == "--no-gui") {
 			noGui = true;
 		}
+		else if (arg == "--verify-vstpreset") {
+			verifyVstPreset = true;
+		}
+		else if (arg == "--allow-silent") {
+			allowSilent = true;
+		}
 		else {
 			positional.emplace_back(arg);
 		}
 	}
 
-	if (positional.size() != 3) {
+	if (verifyVstPreset) {
+		if (positional.size() < 2) {
+			std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] [--allow-silent] --verify-vstpreset "
+			             "<DelugeSynth.vst3> <preset1.vstpreset> [preset2.vstpreset ...]\n";
+			return 2;
+		}
+	}
+	else if (positional.size() != 3) {
 		std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] <DelugeSynth.vst3> <DelugeFX.vst3> <fixtures_dir>\n";
 		return 2;
 	}
@@ -626,6 +882,18 @@ int main(int argc, char* argv[]) {
 		juce::ScopedJuceInitialiser_GUI juceInit;
 		juce::AudioPluginFormatManager fmtMgr;
 		fmtMgr.addDefaultFormats();
+
+		if (verifyVstPreset) {
+			const std::filesystem::path synthPath = std::filesystem::weakly_canonical(positional[0]);
+			std::vector<std::filesystem::path> presetPaths;
+			presetPaths.reserve(positional.size() - 1);
+			for (std::size_t i = 1; i < positional.size(); ++i) {
+				presetPaths.push_back(std::filesystem::weakly_canonical(positional[i]));
+			}
+			runVerifyVstPresetTests(fmtMgr, synthPath, presetPaths, allowSilent);
+			std::cout << "ALL VSTPRESET CHECKS PASSED (" << presetPaths.size() << ")\n";
+			return 0;
+		}
 
 		const std::filesystem::path synthPath = std::filesystem::weakly_canonical(positional[0]);
 		const std::filesystem::path fxPath = std::filesystem::weakly_canonical(positional[1]);
