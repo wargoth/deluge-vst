@@ -843,11 +843,118 @@ void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 	}
 }
 
+void runVerifyFxVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
+                               const std::filesystem::path& fxPath,
+                               const std::vector<std::filesystem::path>& presetPaths) {
+	constexpr double kSampleRate = 44100.0;
+	constexpr int kBlockSize = 256;
+	constexpr int kSineFrames = 8192;
+	constexpr int kImpulseFrames = 16384;
+
+	for (const auto& presetPath : presetPaths) {
+		const juce::MemoryBlock presetBytes = readFileBytes(presetPath);
+		const std::string inputCompXml = extractVstPresetCompXml(presetBytes);
+		const juce::String jIn(inputCompXml.data(), inputCompXml.size());
+		auto inRoot = juce::XmlDocument::parse(jIn);
+		check(inRoot != nullptr && inRoot->hasTagName("delugeFxPreset"),
+		      "Input Comp chunk is not <delugeFxPreset> for " + presetPath.string());
+		auto* inGe = inRoot->getChildByName("globalEffectable");
+		check(inGe != nullptr,
+		      "Input <delugeFxPreset> missing <globalEffectable> for " + presetPath.string());
+
+		auto inst = loadVst3Bundle(fmtMgr, fxPath, kSampleRate, kBlockSize);
+		check(inst->getTotalNumInputChannels() >= 2 && inst->getTotalNumOutputChannels() >= 2,
+		      "DelugeFX must expose >= 2 stereo I/O channels");
+
+		const bool loaded = loadVstPresetViaExtensions(*inst, presetBytes);
+		check(loaded, "ExtensionsVisitor::VST3Client::setPreset returned false for " + presetPath.string());
+		pumpMessageLoop(30);
+
+		auto assertFxStateMatchesInput = [&](const std::string& xmlText, const std::string& stage) {
+			const juce::String jState(xmlText.data(), xmlText.size());
+			auto stateRoot = juce::XmlDocument::parse(jState);
+			check(stateRoot != nullptr && stateRoot->hasTagName("delugeFxPreset"),
+			      stage + " state missing <delugeFxPreset> for " + presetPath.string());
+			auto* stateGe = stateRoot->getChildByName("globalEffectable");
+			check(stateGe != nullptr,
+			      stage + " <delugeFxPreset> missing <globalEffectable> for " + presetPath.string());
+
+			for (const char* geAttr : {"modFXType", "lpfMode", "hpfMode", "filterRoute", "clippingAmount"}) {
+				if (inGe->hasAttribute(geAttr)) {
+					check(stateGe->hasAttribute(geAttr),
+					      stage + " <globalEffectable> missing attribute '" + geAttr + "' for " +
+					          presetPath.string());
+					const auto expected = inGe->getStringAttribute(geAttr);
+					const auto actual = stateGe->getStringAttribute(geAttr);
+					check(actual == expected,
+					      stage + " <globalEffectable " + geAttr + "> mismatch for " +
+					          presetPath.string() + ": expected '" + expected.toStdString() +
+					          "', got '" + actual.toStdString() + "'");
+				}
+			}
+
+			for (const char* presetFloatAttr : {"wavefold", "sidechainDuck"}) {
+				if (inRoot->hasAttribute(presetFloatAttr)) {
+					check(stateRoot->hasAttribute(presetFloatAttr),
+					      stage + " <delugeFxPreset> missing attribute '" + presetFloatAttr + "' for " +
+					          presetPath.string());
+					const double expected = inRoot->getDoubleAttribute(presetFloatAttr);
+					const double actual = stateRoot->getDoubleAttribute(presetFloatAttr);
+					check(std::abs(actual - expected) <= 1e-4,
+					      stage + " <delugeFxPreset " + presetFloatAttr + "> mismatch for " +
+					          presetPath.string() + ": expected " + std::to_string(expected) +
+					          ", got " + std::to_string(actual));
+				}
+			}
+		};
+
+		juce::MemoryBlock roundTripState;
+		inst->getStateInformation(roundTripState);
+		const std::string roundTripXml = decodeRoundTripStateXml(roundTripState);
+		assertFxStateMatchesInput(roundTripXml, "Round-trip");
+
+		HostPlayHead playHead;
+		playHead.setTransport(120.0, true, 0.0);
+		inst->setPlayHead(&playHead);
+		inst->prepareToPlay(kSampleRate, kBlockSize);
+		pumpMessageLoop(30);
+
+		// Flush any pending preset/parameter transitions before measuring steady-state response
+		(void)processFxSine(*inst, playHead, kSampleRate, kBlockSize, 2048, 120.0, 0.35f);
+		const auto lowOut = processFxSine(*inst, playHead, kSampleRate, kBlockSize, kSineFrames, 120.0, 0.35f);
+		const auto highOut = processFxSine(*inst, playHead, kSampleRate, kBlockSize, kSineFrames, 9000.0, 0.35f);
+		const auto impOut = processFxImpulseAndSilence(*inst, playHead, kSampleRate, kBlockSize, kImpulseFrames);
+
+		inst->releaseResources();
+		inst->setPlayHead(nullptr);
+		pumpMessageLoop(20);
+
+		const auto lowStats = measureStereo(lowOut);
+		const auto highStats = measureStereo(highOut);
+		const auto impStats = measureStereo(impOut);
+		const double lowSteadyRms = computeRmsRange(lowOut, 2048, kSineFrames);
+		const double highSteadyRms = computeRmsRange(highOut, 2048, kSineFrames);
+		const double peakMax = std::max({lowStats.peakL, lowStats.peakR, highStats.peakL, highStats.peakR,
+		                                 impStats.peakL, impStats.peakR});
+		check(peakMax <= 4.0,
+		      "Out-of-range FX audio sample (> 4.0) for " + presetPath.string());
+
+		juce::MemoryBlock postRenderState;
+		inst->getStateInformation(postRenderState);
+		const std::string postRenderXml = decodeRoundTripStateXml(postRenderState);
+		assertFxStateMatchesInput(postRenderXml, "Post-render");
+
+		std::cout << "FX_PRESET_OK file=\"" << presetPath.filename().string() << "\" lowRms=" << lowSteadyRms
+		          << " highRms=" << highSteadyRms << " peak=" << peakMax << '\n';
+	}
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
 	bool noGui = false;
 	bool verifyVstPreset = false;
+	bool verifyFxVstPreset = false;
 	bool allowSilent = false;
 	std::vector<std::string> positional;
 	for (int i = 1; i < argc; ++i) {
@@ -858,6 +965,9 @@ int main(int argc, char* argv[]) {
 		else if (arg == "--verify-vstpreset") {
 			verifyVstPreset = true;
 		}
+		else if (arg == "--verify-fx-vstpreset") {
+			verifyFxVstPreset = true;
+		}
 		else if (arg == "--allow-silent") {
 			allowSilent = true;
 		}
@@ -866,10 +976,17 @@ int main(int argc, char* argv[]) {
 		}
 	}
 
-	if (verifyVstPreset) {
+	if (verifyVstPreset && verifyFxVstPreset) {
+		std::cerr << "Cannot specify both --verify-vstpreset and --verify-fx-vstpreset\n";
+		return 2;
+	}
+	if (verifyVstPreset || verifyFxVstPreset) {
 		if (positional.size() < 2) {
-			std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] [--allow-silent] --verify-vstpreset "
-			             "<DelugeSynth.vst3> <preset1.vstpreset> [preset2.vstpreset ...]\n";
+			std::cerr << "Usage:\n"
+			             "  deluge_vst3_smoke_host [--no-gui] [--allow-silent] --verify-vstpreset "
+			             "<DelugeSynth.vst3> <preset1.vstpreset> [preset2.vstpreset ...]\n"
+			             "  deluge_vst3_smoke_host [--no-gui] --verify-fx-vstpreset "
+			             "<DelugeFX.vst3> <preset1.vstpreset> [preset2.vstpreset ...]\n";
 			return 2;
 		}
 	}
@@ -883,15 +1000,21 @@ int main(int argc, char* argv[]) {
 		juce::AudioPluginFormatManager fmtMgr;
 		fmtMgr.addDefaultFormats();
 
-		if (verifyVstPreset) {
-			const std::filesystem::path synthPath = std::filesystem::weakly_canonical(positional[0]);
+		if (verifyVstPreset || verifyFxVstPreset) {
+			const std::filesystem::path pluginPath = std::filesystem::weakly_canonical(positional[0]);
 			std::vector<std::filesystem::path> presetPaths;
 			presetPaths.reserve(positional.size() - 1);
 			for (std::size_t i = 1; i < positional.size(); ++i) {
 				presetPaths.push_back(std::filesystem::weakly_canonical(positional[i]));
 			}
-			runVerifyVstPresetTests(fmtMgr, synthPath, presetPaths, allowSilent);
-			std::cout << "ALL VSTPRESET CHECKS PASSED (" << presetPaths.size() << ")\n";
+			if (verifyFxVstPreset) {
+				runVerifyFxVstPresetTests(fmtMgr, pluginPath, presetPaths);
+				std::cout << "ALL FX VSTPRESET CHECKS PASSED (" << presetPaths.size() << ")\n";
+			}
+			else {
+				runVerifyVstPresetTests(fmtMgr, pluginPath, presetPaths, allowSilent);
+				std::cout << "ALL VSTPRESET CHECKS PASSED (" << presetPaths.size() << ")\n";
+			}
 			return 0;
 		}
 
