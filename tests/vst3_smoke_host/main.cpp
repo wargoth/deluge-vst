@@ -949,12 +949,136 @@ void runVerifyFxVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 	}
 }
 
+void runDumpParamIds(juce::AudioPluginFormatManager& fmtMgr, const std::filesystem::path& pluginPath) {
+	auto inst = loadVst3Bundle(fmtMgr, pluginPath, 44100.0, 256);
+	for (auto* p : inst->getParameters()) {
+		if (p == nullptr) {
+			continue;
+		}
+		auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*>(p);
+		const std::string paramIdStr =
+		    (hosted != nullptr) ? hosted->getParameterID().toStdString() : std::to_string(p->getParameterIndex());
+		std::cout << paramIdStr << '\t' << p->getName(256).toStdString() << '\n';
+	}
+}
+
+juce::AudioProcessorParameter* findParamByIdInt(juce::AudioProcessor& proc, const std::string& idStr) {
+	for (auto* p : proc.getParameters()) {
+		if (p == nullptr) {
+			continue;
+		}
+		if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*>(p)) {
+			if (hosted->getParameterID().toStdString() == idStr) {
+				return p;
+			}
+		}
+	}
+	return nullptr;
+}
+
+std::vector<float> renderSynthAutomationPass(juce::AudioPluginInstance& inst, double sampleRate, int blockSize,
+                                             int totalFrames) {
+	HostPlayHead playHead;
+	playHead.setTransport(120.0, true, 0.0);
+	inst.setPlayHead(&playHead);
+	inst.prepareToPlay(sampleRate, blockSize);
+	pumpMessageLoop(30);
+
+	std::vector<float> out;
+	out.reserve(static_cast<std::size_t>(totalFrames) * 2);
+	juce::AudioBuffer<float> buf(2, blockSize);
+	bool sentNoteOn = false;
+	int pos = 0;
+	while (pos < totalFrames) {
+		const int n = std::min(blockSize, totalFrames - pos);
+		buf.setSize(2, n, false, false, true);
+		buf.clear();
+		juce::MidiBuffer midi;
+		if (!sentNoteOn) {
+			midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+			sentNoteOn = true;
+		}
+		inst.processBlock(buf, midi);
+		playHead.advanceSamples(n, sampleRate);
+		const float* l = buf.getReadPointer(0);
+		const float* r = buf.getReadPointer(1);
+		for (int i = 0; i < n; ++i) {
+			check(std::isfinite(l[i]) && std::isfinite(r[i]), "Non-finite synth automation sample");
+			out.push_back(l[i]);
+			out.push_back(r[i]);
+		}
+		pos += n;
+	}
+	inst.releaseResources();
+	inst.setPlayHead(nullptr);
+	pumpMessageLoop(20);
+	return out;
+}
+
+void runVerifyVst3Automation(juce::AudioPluginFormatManager& fmtMgr, const std::string& kind,
+                              const std::filesystem::path& pluginPath, const std::filesystem::path& presetPath,
+                              const std::string& paramIdIntStr, float valA, float valB) {
+	check(kind == "synth" || kind == "fx", "Expected 'synth' or 'fx' for --verify-vst3-automation");
+	const juce::MemoryBlock presetBytes = readFileBytes(presetPath);
+
+	auto renderWithParam = [&](float normVal) -> std::vector<float> {
+		auto inst = loadVst3Bundle(fmtMgr, pluginPath, 44100.0, 256);
+		const bool loaded = loadVstPresetViaExtensions(*inst, presetBytes);
+		check(loaded, "ExtensionsVisitor::VST3Client::setPreset returned false for " + presetPath.string());
+		pumpMessageLoop(30);
+
+		auto* targetParam = findParamByIdInt(*inst, paramIdIntStr);
+		check(targetParam != nullptr, "Missing VST3 parameterID=" + paramIdIntStr + " in " + pluginPath.string());
+		targetParam->setValueNotifyingHost(std::clamp(normVal, 0.0f, 1.0f));
+		pumpMessageLoop(30);
+
+		if (kind == "synth") {
+			return renderSynthAutomationPass(*inst, 44100.0, 256, 44100 / 4);
+		}
+		HostPlayHead playHead;
+		playHead.setTransport(120.0, true, 0.0);
+		inst->setPlayHead(&playHead);
+		inst->prepareToPlay(44100.0, 256);
+		pumpMessageLoop(30);
+		(void)processFxSine(*inst, playHead, 44100.0, 256, 2048, 2500.0, 0.4f);
+		const auto imp = processFxImpulseAndSilence(*inst, playHead, 44100.0, 256, 16384);
+		const auto high = processFxSine(*inst, playHead, 44100.0, 256, 8192, 6000.0, 0.4f);
+		inst->releaseResources();
+		inst->setPlayHead(nullptr);
+		pumpMessageLoop(20);
+		std::vector<float> combined = imp;
+		combined.insert(combined.end(), high.begin(), high.end());
+		return combined;
+	};
+
+	const auto audioA = renderWithParam(valA);
+	const auto audioB = renderWithParam(valB);
+	check(audioA.size() == audioB.size() && !audioA.empty(), "Automation render size mismatch");
+
+	double diffSq = 0.0;
+	double maxAbsDiff = 0.0;
+	for (std::size_t i = 0; i < audioA.size(); ++i) {
+		const double d = static_cast<double>(audioA[i]) - static_cast<double>(audioB[i]);
+		diffSq += d * d;
+		maxAbsDiff = std::max(maxAbsDiff, std::abs(d));
+	}
+	const double diffRms = std::sqrt(diffSq / static_cast<double>(audioA.size()));
+	const auto statsA = measureStereo(audioA);
+	const auto statsB = measureStereo(audioB);
+	check(diffRms > 1e-4, "Automating parameterID=" + paramIdIntStr + " produced negligible audio difference (diffRms=" +
+	                          std::to_string(diffRms) + ")");
+	std::cout << "AUTO_OK kind=" << kind << " paramID=" << paramIdIntStr << " rmsA=" << statsA.rmsL
+	          << " rmsB=" << statsB.rmsL << " diffRms=" << diffRms << " maxDiff=" << maxAbsDiff << '\n';
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
 	bool noGui = false;
 	bool verifyVstPreset = false;
 	bool verifyFxVstPreset = false;
+	bool dumpParamIds = false;
+	bool verifyVst3Automation = false;
 	bool allowSilent = false;
 	std::vector<std::string> positional;
 	for (int i = 1; i < argc; ++i) {
@@ -968,6 +1092,12 @@ int main(int argc, char* argv[]) {
 		else if (arg == "--verify-fx-vstpreset") {
 			verifyFxVstPreset = true;
 		}
+		else if (arg == "--dump-param-ids") {
+			dumpParamIds = true;
+		}
+		else if (arg == "--verify-vst3-automation") {
+			verifyVst3Automation = true;
+		}
 		else if (arg == "--allow-silent") {
 			allowSilent = true;
 		}
@@ -976,11 +1106,25 @@ int main(int argc, char* argv[]) {
 		}
 	}
 
-	if (verifyVstPreset && verifyFxVstPreset) {
-		std::cerr << "Cannot specify both --verify-vstpreset and --verify-fx-vstpreset\n";
+	const int modeCount = (verifyVstPreset ? 1 : 0) + (verifyFxVstPreset ? 1 : 0) + (dumpParamIds ? 1 : 0)
+	                      + (verifyVst3Automation ? 1 : 0);
+	if (modeCount > 1) {
+		std::cerr << "Cannot combine --verify-vstpreset, --verify-fx-vstpreset, --dump-param-ids, and --verify-vst3-automation\n";
 		return 2;
 	}
-	if (verifyVstPreset || verifyFxVstPreset) {
+	if (dumpParamIds) {
+		if (positional.size() != 1) {
+			std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] --dump-param-ids <plugin.vst3>\n";
+			return 2;
+		}
+	}
+	else if (verifyVst3Automation) {
+		if (positional.size() != 6) {
+			std::cerr << "Usage: deluge_vst3_smoke_host [--no-gui] --verify-vst3-automation <synth|fx> <plugin.vst3> <preset.vstpreset> <param_id_int> <val_a> <val_b>\n";
+			return 2;
+		}
+	}
+	else if (verifyVstPreset || verifyFxVstPreset) {
 		if (positional.size() < 2) {
 			std::cerr << "Usage:\n"
 			             "  deluge_vst3_smoke_host [--no-gui] [--allow-silent] --verify-vstpreset "
@@ -1000,6 +1144,16 @@ int main(int argc, char* argv[]) {
 		juce::AudioPluginFormatManager fmtMgr;
 		fmtMgr.addDefaultFormats();
 
+		if (dumpParamIds) {
+			runDumpParamIds(fmtMgr, std::filesystem::weakly_canonical(positional[0]));
+			return 0;
+		}
+		if (verifyVst3Automation) {
+			runVerifyVst3Automation(fmtMgr, positional[0], std::filesystem::weakly_canonical(positional[1]),
+			                        std::filesystem::weakly_canonical(positional[2]), positional[3],
+			                        std::stof(positional[4]), std::stof(positional[5]));
+			return 0;
+		}
 		if (verifyVstPreset || verifyFxVstPreset) {
 			const std::filesystem::path pluginPath = std::filesystem::weakly_canonical(positional[0]);
 			std::vector<std::filesystem::path> presetPaths;
