@@ -386,18 +386,16 @@ void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
 		sound_->arpSettings.mode = savedArpMode;
 	}
 
-	// 4. Output trim + copy to outAudio (BlockResampler handles q31->float clamp)
-	if (std::abs(outputTrimDb_) <= 0.01f) {
-		std::copy_n(renderSpan.begin(), n, outAudio.begin());
-	}
-	else {
-		const double trimGain = std::pow(10.0, static_cast<double>(outputTrimDb_) / 20.0);
-		for (std::size_t i = 0; i < n; ++i) {
-			const double l = std::clamp(static_cast<double>(renderSpan[i].l) * trimGain, -2147483648.0, 2147483647.0);
-			const double r = std::clamp(static_cast<double>(renderSpan[i].r) * trimGain, -2147483648.0, 2147483647.0);
-			outAudio[i].l = static_cast<int32_t>(std::llround(l));
-			outAudio[i].r = static_cast<int32_t>(std::llround(r));
-		}
+	// 4. Output headroom scaling + trim -> outAudio (BlockResampler handles q31->float clamp)
+	const double trimGain = (std::abs(outputTrimDb_) <= 0.01f)
+	                            ? 1.0
+	                            : std::pow(10.0, static_cast<double>(outputTrimDb_) / 20.0);
+	const double totalGain = kDelugeSynthOutputScale * trimGain;
+	for (std::size_t i = 0; i < n; ++i) {
+		const double l = std::clamp(static_cast<double>(renderSpan[i].l) * totalGain, -2147483648.0, 2147483647.0);
+		const double r = std::clamp(static_cast<double>(renderSpan[i].r) * totalGain, -2147483648.0, 2147483647.0);
+		outAudio[i].l = static_cast<int32_t>(std::llround(l));
+		outAudio[i].r = static_cast<int32_t>(std::llround(r));
 	}
 }
 

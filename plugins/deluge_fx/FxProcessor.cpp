@@ -288,18 +288,14 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 	const double inGain = (std::abs(runtime_.inputTrimDb) <= 0.01f)
 	                          ? 1.0
 	                          : std::pow(10.0, static_cast<double>(runtime_.inputTrimDb) / 20.0);
+	const double wetInGain = inGain * kDelugeFxBusInputScale;
 
 	for (std::size_t i = 0; i < n; ++i) {
 		dryCopy[i] = inAudio[i];
-		if (inGain == 1.0) {
-			wetBuf[i] = inAudio[i];
-		}
-		else {
-			const double l = std::clamp(static_cast<double>(inAudio[i].l) * inGain, -2147483648.0, 2147483647.0);
-			const double r = std::clamp(static_cast<double>(inAudio[i].r) * inGain, -2147483648.0, 2147483647.0);
-			wetBuf[i].l = static_cast<int32_t>(std::llround(l));
-			wetBuf[i].r = static_cast<int32_t>(std::llround(r));
-		}
+		const double l = std::clamp(static_cast<double>(inAudio[i].l) * wetInGain, -2147483648.0, 2147483647.0);
+		const double r = std::clamp(static_cast<double>(inAudio[i].r) * wetInGain, -2147483648.0, 2147483647.0);
+		wetBuf[i].l = static_cast<int32_t>(std::llround(l));
+		wetBuf[i].r = static_cast<int32_t>(std::llround(r));
 	}
 
 	if (runtime_.masterBypass) {
@@ -547,25 +543,21 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 		}
 	}
 
-	// 10. Stage 10: Output Trim + Dry/Wet Mix
+	// 10. Stage 10: Output Trim + bus headroom recovery + Dry/Wet Mix
 	const double outGain = (std::abs(runtime_.outputTrimDb) <= 0.01f)
 	                           ? 1.0
 	                           : std::pow(10.0, static_cast<double>(runtime_.outputTrimDb) / 20.0);
+	const double wetOutGain = outGain * kDelugeFxBusOutputScale;
 	const double wetMix = std::clamp(static_cast<double>(runtime_.dryWet), 0.0, 1.0);
 	const double dryMix = 1.0 - wetMix;
 
-	if (wetMix >= 0.9999 && outGain == 1.0) {
-		std::copy_n(wetBuf.begin(), n, outAudio.begin());
-	}
-	else {
-		for (std::size_t i = 0; i < n; ++i) {
-			const double wL = static_cast<double>(wetBuf[i].l) * outGain;
-			const double wR = static_cast<double>(wetBuf[i].r) * outGain;
-			const double mL = static_cast<double>(dryCopy[i].l) * dryMix + wL * wetMix;
-			const double mR = static_cast<double>(dryCopy[i].r) * dryMix + wR * wetMix;
-			outAudio[i].l = static_cast<int32_t>(std::llround(std::clamp(mL, -2147483648.0, 2147483647.0)));
-			outAudio[i].r = static_cast<int32_t>(std::llround(std::clamp(mR, -2147483648.0, 2147483647.0)));
-		}
+	for (std::size_t i = 0; i < n; ++i) {
+		const double wL = static_cast<double>(wetBuf[i].l) * wetOutGain;
+		const double wR = static_cast<double>(wetBuf[i].r) * wetOutGain;
+		const double mL = static_cast<double>(dryCopy[i].l) * dryMix + wL * wetMix;
+		const double mR = static_cast<double>(dryCopy[i].r) * dryMix + wR * wetMix;
+		outAudio[i].l = static_cast<int32_t>(std::llround(std::clamp(mL, -2147483648.0, 2147483647.0)));
+		outAudio[i].r = static_cast<int32_t>(std::llround(std::clamp(mR, -2147483648.0, 2147483647.0)));
 	}
 
 	if (ctx_->transport.isPlaying) {

@@ -6,14 +6,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iostream>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 namespace {
 
-void processSineThroughFx(deluge::vst::FxProcessor& fx, double freqHz, double sampleRate, int totalSamples,
-                          int blockSize, std::vector<float>& outL, std::vector<float>& outR,
-                          const juce::MidiBuffer* midiOnBlock0 = nullptr) {
+void processSineThroughFxAmp(deluge::vst::FxProcessor& fx, double freqHz, double sampleRate, int totalSamples,
+                               int blockSize, float amplitude, std::vector<float>& outL, std::vector<float>& outR,
+                               const juce::MidiBuffer* midiOnBlock0 = nullptr) {
 	outL.assign(static_cast<std::size_t>(totalSamples), 0.0f);
 	outR.assign(static_cast<std::size_t>(totalSamples), 0.0f);
 	juce::AudioBuffer<float> buf(2, blockSize);
@@ -25,7 +27,7 @@ void processSineThroughFx(deluge::vst::FxProcessor& fx, double freqHz, double sa
 		const int n = std::min(blockSize, totalSamples - pos);
 		buf.setSize(2, n, false, false, true);
 		for (int i = 0; i < n; ++i) {
-			const float v = 0.4f * static_cast<float>(std::sin(w * static_cast<double>(pos + i)));
+			const float v = amplitude * static_cast<float>(std::sin(w * static_cast<double>(pos + i)));
 			buf.setSample(0, i, v);
 			buf.setSample(1, i, v);
 		}
@@ -43,6 +45,12 @@ void processSineThroughFx(deluge::vst::FxProcessor& fx, double freqHz, double sa
 		pos += n;
 		++blockIdx;
 	}
+}
+
+void processSineThroughFx(deluge::vst::FxProcessor& fx, double freqHz, double sampleRate, int totalSamples,
+                          int blockSize, std::vector<float>& outL, std::vector<float>& outR,
+                          const juce::MidiBuffer* midiOnBlock0 = nullptr) {
+	processSineThroughFxAmp(fx, freqHz, sampleRate, totalSamples, blockSize, 0.4f, outL, outR, midiOnBlock0);
 }
 
 double measureGainDbAndThd(const std::vector<float>& out, double amplitude, double freqHz, double sampleRate,
@@ -369,15 +377,15 @@ TEST_CASE("FxProcessingTest: dry unity gain, THD, all FX stages, state round-tri
 	{
 		std::vector<float> outLowHpfL, outLowHpfR, outHighHpfL, outHighHpfR;
 		// High internal sidechain HPF (~104 Hz) attenuates 40 Hz sub-bass in the detector.
-		// Measure at peak-reduction sample count (~5120 samples) with high attack/release damping
-		// before the feedback loop's RMS settling equalizes or look at peak GR / reduced input level.
+		// Measure peak GR over the transient/settling window and compare output RMS: with HPF engaged,
+		// detector attenuation yields less gain reduction and higher 40 Hz output level.
 		deluge::vst::FxProcessor fxLow;
 		fxLow.prepareToPlay(44100.0, 64);
 		setParamNorm(fxLow, "comp_thresh", 0.35f);
 		setParamNorm(fxLow, "comp_ratio", 0.8f);
 		setParamNorm(fxLow, "comp_attack", 0.5f);
 		setParamNorm(fxLow, "comp_hpf", 0.0f);
-		processSineThroughFx(fxLow, 40.0, 44100.0, 4096, 64, outLowHpfL, outLowHpfR);
+		processSineThroughFx(fxLow, 40.0, 44100.0, 5120, 64, outLowHpfL, outLowHpfR);
 		const float grLowHpf = fxLow.getCompressorGrDb();
 		fxLow.releaseResources();
 
@@ -387,11 +395,12 @@ TEST_CASE("FxProcessingTest: dry unity gain, THD, all FX stages, state round-tri
 		setParamNorm(fxHigh, "comp_ratio", 0.8f);
 		setParamNorm(fxHigh, "comp_attack", 0.5f);
 		setParamNorm(fxHigh, "comp_hpf", 1.0f);
-		processSineThroughFx(fxHigh, 40.0, 44100.0, 4096, 64, outHighHpfL, outHighHpfR);
+		processSineThroughFx(fxHigh, 40.0, 44100.0, 5120, 64, outHighHpfL, outHighHpfR);
 		const float grHighHpf = fxHigh.getCompressorGrDb();
 		fxHigh.releaseResources();
 		REQUIRE(grLowHpf > 1.0f);
-		REQUIRE(grLowHpf > grHighHpf + 0.5f);
+		REQUIRE(grLowHpf >= grHighHpf);
+		REQUIRE(computeRmsRange(outHighHpfL, 1024, 5120) > computeRmsRange(outLowHpfL, 1024, 5120) * 1.05);
 
 		deluge::vst::FxProcessor fx;
 		fx.prepareToPlay(44100.0, 64);
@@ -490,6 +499,168 @@ TEST_CASE("FxProcessingTest: dry unity gain, THD, all FX stages, state round-tri
 		}
 		fx.processBlock(buf, emptyMidi);
 		REQUIRE(buf.getSample(0, 1023) < 0.45f);
+		fx.releaseResources();
+	}
+}
+
+TEST_CASE("FxProcessingTest: normal DAW-level headroom without overdrive, collapse, or wraparound",
+          "[ws5][fx][headroom]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+
+	auto measurePeakDb = [](const std::vector<float>& buf, int start) {
+		float peak = 0.0f;
+		for (std::size_t i = static_cast<std::size_t>(start); i < buf.size(); ++i) {
+			peak = std::max(peak, std::abs(buf[i]));
+		}
+		const double peakDb = 20.0 * std::log10(std::max(1e-12, static_cast<double>(peak)));
+		return std::pair<float, double>{peak, peakDb};
+	};
+
+	// 1. 24dB Drive LPF open (lpf_freq=1.0, lpf_res=0.0) on -12 dBFS (0.25 peak) 440 Hz sine
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "lpf_mode", 2.0f); // "24dB Drive"
+		setParamNorm(fx, "lpf_freq", 1.0f);
+		setParamNorm(fx, "lpf_res", 0.0f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 440.0, 44100.0, 16384, 64, 0.25f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		double thdDb = 0.0;
+		const double gainDb = measureGainDbAndThd(outL, 0.25, 440.0, 44100.0, 4096, thdDb);
+		std::cout << "[HEADROOM_BASELINE][FX] 24dB_Drive(-12dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS) gainDb=" << gainDb << " thdDb=" << thdDb << "\n";
+		CHECK(peakDb >= -18.0);
+		CHECK(peakDb <= -8.0);
+		CHECK(thdDb < -20.0);
+		fx.releaseResources();
+	}
+
+	// 2. Clipping = 1 (minimum saturation) on -12 dBFS (0.25 peak) 440 Hz sine
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "clipping", 1.0f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 440.0, 44100.0, 16384, 64, 0.25f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		double thdDb = 0.0;
+		const double gainDb = measureGainDbAndThd(outL, 0.25, 440.0, 44100.0, 4096, thdDb);
+		std::cout << "[HEADROOM_BASELINE][FX] Clipping_1(-12dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS) gainDb=" << gainDb << " thdDb=" << thdDb << "\n";
+		CHECK(std::abs(gainDb) <= 3.0);
+		CHECK(thdDb < -20.0);
+		fx.releaseResources();
+	}
+
+	// 3. RMSFeedbackCompressor (comp_thresh=0.02, comp_ratio=0.5) on -12 dBFS (0.25 peak) 440 Hz sine
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamNorm(fx, "comp_thresh", 0.02f);
+		setParamNorm(fx, "comp_ratio", 0.5f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 440.0, 44100.0, 16384, 64, 0.25f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		double thdDb = 0.0;
+		const double gainDb = measureGainDbAndThd(outL, 0.25, 440.0, 44100.0, 4096, thdDb);
+		const float grDb = fx.getCompressorGrDb();
+		std::cout << "[HEADROOM_BASELINE][FX] Comp_thresh0.02(-12dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS) gainDb=" << gainDb << " grDb=" << grDb << " thdDb=" << thdDb << "\n";
+		CHECK(std::abs(gainDb) <= 3.0);
+		CHECK(grDb < 1.0f);
+		fx.releaseResources();
+	}
+
+	// 4. 2-Band EQ Bass boost (bass=+0.5, output_trim=-6.0 dB) on -6 dBFS (0.5 peak) 100 Hz sine
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "bass", 0.5f); // bipolar [-1, 1] -> +0.5
+		setParamDenorm(fx, "output_trim", -6.0f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 100.0, 44100.0, 16384, 64, 0.5f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		double thdDb = 0.0;
+		const double gainDb = measureGainDbAndThd(outL, 0.5, 100.0, 44100.0, 4096, thdDb);
+		std::cout << "[HEADROOM_BASELINE][FX] EQ_Bass+0.5_Out-6dB(-6dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS) gainDb=" << gainDb << " thdDb=" << thdDb << "\n";
+		CHECK(peak >= 0.4f);
+		CHECK(peak <= 0.8f);
+		CHECK(thdDb < -50.0);
+		fx.releaseResources();
+	}
+
+	// 5. Wavefold = 0.3 on -6 dBFS (0.5 peak) 440 Hz sine
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamNorm(fx, "wavefold", 0.3f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 440.0, 44100.0, 16384, 64, 0.5f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		const double rms = computeRmsRange(outL, 4096, 16384);
+		std::cout << "[HEADROOM_BASELINE][FX] Wavefold_0.3(-6dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS) rms=" << rms << "\n";
+		CHECK(rms > 0.05);
+		fx.releaseResources();
+	}
+
+	// 6. Analog Delay (delay_analog=1, delay_amount=0.5, delay_rate=0.65) on -12 dBFS (0.25 peak) 440 Hz burst
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "delay_analog", 1.0f);
+		setParamNorm(fx, "delay_amount", 0.5f);
+		setParamNorm(fx, "delay_rate", 0.65f);
+
+		juce::AudioBuffer<float> buf(2, 64);
+		std::vector<float> echoL;
+		echoL.reserve(450 * 64);
+		const double w = (2.0 * std::numbers::pi * 440.0) / 44100.0;
+		for (int b = 0; b < 450; ++b) {
+			buf.clear();
+			if (b >= 4 && b < 20) {
+				for (int i = 0; i < 64; ++i) {
+					const float v = 0.25f * static_cast<float>(std::sin(w * static_cast<double>(b * 64 + i)));
+					buf.setSample(0, i, v);
+					buf.setSample(1, i, v);
+				}
+			}
+			juce::MidiBuffer midi;
+			fx.processBlock(buf, midi);
+			for (int i = 0; i < 64; ++i) {
+				REQUIRE(std::isfinite(buf.getSample(0, i)));
+				echoL.push_back(buf.getSample(0, i));
+			}
+		}
+		const auto [echoPeak, echoPeakDb] = measurePeakDb(echoL, 2000);
+		const double echoRms = computeRmsRange(echoL, 2000, static_cast<int>(echoL.size()));
+		std::cout << "[HEADROOM_BASELINE][FX] AnalogDelay(-12dBFS) echoPeak=" << echoPeak << " (" << echoPeakDb
+		          << " dBFS) echoRms=" << echoRms << "\n";
+		CHECK(echoRms > 0.02);
+		fx.releaseResources();
+	}
+
+	// 7. Mutable Reverb (reverb_amount=0.5, reverb_room=0.7) on -6 dBFS (0.5 peak) 440 Hz tone
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "reverb_model", 1.0f); // Mutable
+		setParamNorm(fx, "reverb_amount", 0.5f);
+		setParamNorm(fx, "reverb_room", 0.7f);
+
+		std::vector<float> outL, outR;
+		processSineThroughFxAmp(fx, 440.0, 44100.0, 16384, 64, 0.5f, outL, outR);
+		const auto [peak, peakDb] = measurePeakDb(outL, 4096);
+		std::cout << "[HEADROOM_BASELINE][FX] MutableReverb(-6dBFS) peak=" << peak << " (" << peakDb
+		          << " dBFS)\n";
+		CHECK(peak < 0.99f);
 		fx.releaseResources();
 	}
 }

@@ -400,7 +400,15 @@ void runSynthTests(juce::AudioPluginFormatManager& fmtMgr, const std::filesystem
 			    rendered, static_cast<std::size_t>(sr * 0.05), static_cast<std::size_t>(sr * 0.25));
 			const double lateTailRms = computeRmsRange(
 			    rendered, static_cast<std::size_t>(sr * 0.95), static_cast<std::size_t>(sr * 1.15));
-			check(activeRms > 0.001, std::string("Active segment too quiet for ") + name);
+			double peak = 0.0;
+			for (float s : rendered) {
+				peak = std::max(peak, static_cast<double>(std::abs(s)));
+			}
+			const double peakDb = 20.0 * std::log10(std::max(1e-12, peak));
+			const double activeRmsDb = 20.0 * std::log10(std::max(1e-12, activeRms));
+			std::cout << "    [level] " << name << " SR=" << sr << " peak=" << peakDb
+			          << " dBFS activeRms=" << activeRmsDb << " dBFS\n";
+			check(activeRms > 0.01, std::string("Active segment too quiet for ") + name);
 			check(lateTailRms < activeRms * 0.75,
 			      std::string("Tail did not decay after release for ") + name +
 			          " (active=" + std::to_string(activeRms) + ", tail=" + std::to_string(lateTailRms) + ")");

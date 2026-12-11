@@ -9,10 +9,12 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <juce_events/juce_events.h>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -485,4 +487,89 @@ TEST_CASE("SynthGoldenAndStateTest: XML patchName escaping, root-tag detection, 
 		}
 		p.releaseResources();
 	}
+}
+
+TEST_CASE("SynthGoldenAndStateTest: default patch and golden fixture output headroom levels",
+          "[ws4][synth][headroom]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+
+	auto measurePeakAndRmsDb = [](const std::vector<float>& buf) {
+		float peak = 0.0f;
+		for (float s : buf) {
+			REQUIRE(std::isfinite(s));
+			peak = std::max(peak, std::abs(s));
+		}
+		const double rms = computeRms(buf);
+		const double peakDb = 20.0 * std::log10(std::max(1e-12, static_cast<double>(peak)));
+		const double rmsDb = 20.0 * std::log10(std::max(1e-12, rms));
+		return std::tuple<float, double, double>{peak, peakDb, rmsDb};
+	};
+
+	auto renderDefaultPatch = [](const std::vector<int>& notes, int velocity, int numBlocks) {
+		deluge::vst::SynthProcessor p;
+		p.prepareToPlay(44100.0, 64);
+		juce::MidiBuffer midi;
+		for (int n : notes) {
+			midi.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<uint8_t>(velocity)), 0);
+		}
+		auto out = renderBlocks(p, midi, numBlocks, 64);
+		p.releaseResources();
+		return out;
+	};
+
+	constexpr int kHalfSecondBlocks = 44100 / 64 / 2; // ~0.5 s at 44.1 kHz
+
+	// 1. Default patch single notes (MIDI 60 and MIDI 48 at vel 127) and 3-note triad (vel 100)
+	const auto outMidi60 = renderDefaultPatch({60}, 127, kHalfSecondBlocks);
+	const auto [peak60, peakDb60, rmsDb60] = measurePeakAndRmsDb(outMidi60);
+
+	const auto outMidi48 = renderDefaultPatch({48}, 127, kHalfSecondBlocks);
+	const auto [peak48, peakDb48, rmsDb48] = measurePeakAndRmsDb(outMidi48);
+
+	const auto outTriad = renderDefaultPatch({60, 64, 67}, 100, kHalfSecondBlocks);
+	const auto [peakTriad, peakDbTriad, rmsDbTriad] = measurePeakAndRmsDb(outTriad);
+
+	std::cout << "[HEADROOM_BASELINE][Synth] default_midi60_vel127 peak=" << peak60 << " (" << peakDb60
+	          << " dBFS) rms=" << rmsDb60 << " dBFS\n";
+	std::cout << "[HEADROOM_BASELINE][Synth] default_midi48_vel127 peak=" << peak48 << " (" << peakDb48
+	          << " dBFS) rms=" << rmsDb48 << " dBFS\n";
+	std::cout << "[HEADROOM_BASELINE][Synth] default_triad_60_64_67_vel100 peak=" << peakTriad << " ("
+	          << peakDbTriad << " dBFS) rms=" << rmsDbTriad << " dBFS\n";
+
+	// 2. All 5 golden XML fixtures (MIDI 60, vel 100, 24 blocks)
+	constexpr std::array<const char*, 5> kFixtures = {
+	    "va_subtractive_lead.xml",
+	    "fm_bass.xml",
+	    "ringmod_bell.xml",
+	    "dx7_epiano.xml",
+	    "fx_grain_mutable.xml",
+	};
+	for (const char* name : kFixtures) {
+		deluge::vst::SynthProcessor p;
+		REQUIRE(p.loadDelugeXmlPreset(readFixture(name), name) == Error::NONE);
+		p.prepareToPlay(44100.0, 64);
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto out = renderBlocks(p, midi, 24, 64, 16, 60);
+		p.releaseResources();
+
+		const auto [fPeak, fPeakDb, fRmsDb] = measurePeakAndRmsDb(out);
+		std::cout << "[HEADROOM_BASELINE][Synth] fixture=" << name << " peak=" << fPeak << " (" << fPeakDb
+		          << " dBFS) rms=" << fRmsDb << " dBFS\n";
+		CHECK(fPeak < 0.99f);
+	}
+
+	// Headroom assertions for default patch MIDI 60 vel 127 & MIDI 48 vel 127
+	// Expect audible DAW level (peak in [-14.5, -0.5] dBFS, peak < 0.99, RMS > -22.5 dBFS) matching hardware Song->DAC (+24.08 dB)
+	INFO("MIDI 60 peakDb=" << peakDb60 << " rmsDb=" << rmsDb60);
+	CHECK(peakDb60 >= -14.5);
+	CHECK(peakDb60 <= -0.5);
+	CHECK(peak60 < 0.99f);
+	CHECK(rmsDb60 > -22.5);
+
+	INFO("MIDI 48 peakDb=" << peakDb48 << " rmsDb=" << rmsDb48);
+	CHECK(peakDb48 >= -14.5);
+	CHECK(peakDb48 <= -0.5);
+	CHECK(peak48 < 0.99f);
+	CHECK(rmsDb48 > -22.5);
 }
