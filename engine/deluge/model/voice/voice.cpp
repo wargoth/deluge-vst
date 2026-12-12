@@ -608,7 +608,7 @@ void Voice::noteOff(ModelStackWithSoundFlags* modelStack, bool allowReleaseStage
 
 	if (sound.synthMode != SynthMode::FM) {
 		for (int32_t s = 0; s < kNumSources; s++) {
-			if (sound.sources[s].oscType == OscType::SAMPLE && guides[s].loopEndPlaybackAtByte) {
+			if (sound.sources[s].oscType == OscType::SAMPLE && guides[s].hasLoopEndPoint) {
 				for (int32_t u = 0; u < sound.numUnison; u++) {
 					if (unisonParts[u].sources[s].active) {
 
@@ -899,10 +899,16 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 		// only happens for auto release of play once samples - we probably don't get here
 		if (whichSourcesNeedAttention) [[unlikely]] {
 
+			const int32_t env0Release = paramFinalValues[params::LOCAL_ENV_0_RELEASE];
+			if (env0Release <= 0) {
+				goto skipAutoRelease;
+			}
+
 			int32_t releaseStageLengthSamples =
-			    (uint32_t)8388608 / (uint32_t)paramFinalValues[params::LOCAL_ENV_0_RELEASE];
+			    (uint32_t)8388608 / (uint32_t)env0Release;
 
 			int32_t highestNumSamplesLeft = 0;
+			bool anySourceReady = false;
 
 			// For each source...
 			for (int32_t s = 0; s < kNumSources; s++) {
@@ -918,15 +924,16 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 					}
 
 					VoiceSample* voiceSample = voiceUnisonPartSource->voiceSample;
+					if (voiceSample == nullptr) {
+						continue;
+					}
 
 					Sample* sample = (Sample*)guides[s].audioFileHolder->audioFile;
-					Cluster* cluster = voiceSample->clusters[0];
 					int32_t bytePos = voiceSample->getPlayByteLowLevel(sample, &guides[s]);
 
 					int32_t bytesLeft =
 					    (int32_t)((uint32_t)guides[s].endPlaybackAtByte - (uint32_t)bytePos) * guides[s].playDirection;
 
-					Source* source = &sound.sources[s];
 					int32_t bytesPerSample = sample->byteDepth * sample->numChannels;
 
 					int32_t releaseStageLengthBytes = releaseStageLengthSamples * bytesPerSample;
@@ -939,6 +946,9 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 						continue;
 					}
 					if (!adjustPitch(actualSampleReadRate, paramFinalValues[params::LOCAL_OSC_A_PITCH_ADJUST + s])) {
+						continue;
+					}
+					if (actualSampleReadRate == 0) {
 						continue;
 					}
 					// TODO: actualSampleReadRate should probably be affected by time stretching, too. BUT that'd stuff
@@ -955,6 +965,10 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 						goto skipAutoRelease;
 					}
 
+					if (bytesLeft <= 0 || bytesPerSample <= 0) {
+						continue;
+					}
+
 					// And also see how many audio samples were left for this source. Only do this in here because it
 					// involves time-consuming division
 					int32_t samplesLeft = bytesLeft / (bytesPerSample);
@@ -965,16 +979,19 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 					}
 
 					highestNumSamplesLeft = std::max(highestNumSamplesLeft, samplesLeft);
+					anySourceReady = true;
 				}
 			}
 
 			// If we're still here, then *all* sources which needed attention say yes do it now, so do it
 			// Just do this for the amplitude envelope
-			overrideAmplitudeEnvelopeReleaseRate = 8388608 / highestNumSamplesLeft;
-			if (envelopes[0].state == EnvelopeStage::ATTACK && envelopes[0].pos == 0) {
-				envelopes[0].lastValue = 2147483647;
+			if (anySourceReady && highestNumSamplesLeft >= 1) {
+				overrideAmplitudeEnvelopeReleaseRate = 8388608 / highestNumSamplesLeft;
+				if (envelopes[0].state == EnvelopeStage::ATTACK && envelopes[0].pos == 0) {
+					envelopes[0].lastValue = 2147483647;
+				}
+				envelopes[0].unconditionalRelease();
 			}
-			envelopes[0].unconditionalRelease();
 		}
 	}
 skipAutoRelease: {}
@@ -1208,7 +1225,7 @@ skipAutoRelease: {}
 				}
 			}
 
-			if (!sound.sources[s].renderInStereo(&sound, (SampleHolder*)guides[s].audioFileHolder)) {
+			if (!sound.sources[s].renderInStereo(&sound, guides[s].audioFileHolder)) {
 				renderBasicSource(sound, paramManager, s, oscBuffer, numSamples, false, sourceAmplitudesNow[s],
 				                  &unisonPartBecameInactive, overallPitchAdjust, (s == 1) && doingOscSync, oscSyncPos,
 				                  oscSyncPhaseIncrement, sourceAmplitudeIncrements[s], getPhaseIncrements,
@@ -2030,6 +2047,9 @@ pitchTooHigh:
 
 			Sample* sample = (Sample*)guides[s].audioFileHolder->audioFile;
 			VoiceSample* voiceSample = voiceUnisonPartSource->voiceSample;
+			if (sample == nullptr || sample->unplayable || voiceSample == nullptr) {
+				goto instantUnassign;
+			}
 
 			int32_t numChannels = (sample->numChannels == 2) ? 2 : 1;
 
@@ -2074,6 +2094,8 @@ pitchTooHigh:
 				goto instantUnassign;
 			}
 
+			LoopType loopingType = guides[s].getLoopingType(sound.sources[s]);
+
 			// If user unmuted mid-note...
 			bool tryToStartMidNote = voiceSample->pendingSamplesLate;
 			if (tryToStartMidNote) [[unlikely]] {
@@ -2109,7 +2131,7 @@ pitchTooHigh:
 				}
 
 				LateStartAttemptStatus result =
-				    voiceSample->attemptLateSampleStart(&guides[s], sample, rawSamplesLate, numSamples);
+				    voiceSample->attemptLateSampleStart(&guides[s], sample, rawSamplesLate, numSamples, loopingType);
 
 				if (result == LateStartAttemptStatus::FAILURE) {
 					goto instantUnassign;
@@ -2120,9 +2142,7 @@ pitchTooHigh:
 				// Otherwise, it started fine!
 			}
 
-			LoopType loopingType = guides[s].getLoopingType(sound.sources[s]);
-
-			int32_t interpolationBufferSize;
+			int32_t interpolationBufferSize = 0;
 
 			// If pitch adjustment...
 			if (phaseIncrement != kMaxSampleValue) {
@@ -2150,6 +2170,9 @@ pitchTooHigh:
 						loopLength = std::abs(loopLength);
 						uint64_t phaseIncrementTimesTimeStretchRatio =
 						    ((uint64_t)(uint32_t)phaseIncrement * (uint32_t)timeStretchRatio) >> 24;
+						if (phaseIncrementTimesTimeStretchRatio == 0) {
+							goto dontUseCache;
+						}
 						int32_t loopLengthCached =
 						    ((uint64_t)(uint32_t)loopLength << 24) / phaseIncrementTimesTimeStretchRatio;
 						if (loopLengthCached < 2205) {
@@ -2207,8 +2230,8 @@ dontUseCache: {}
 			int32_t* renderBuffer = oscBuffer;
 
 			if (stereoUnison) [[unlikely]] {
-				renderBuffer = deluge::vst::getActiveContext().spareRenderingBuffer[2]; // note: 2 and 3 are used
-				memset(renderBuffer, 0, 2 * SSI_TX_BUFFER_NUM_SAMPLES * sizeof(int32_t));
+				renderBuffer = deluge::vst::getActiveContext().stereoSampleTempBuffer;
+				memset(renderBuffer, 0, static_cast<std::size_t>(numSamples) * 2u * sizeof(int32_t));
 			}
 
 			// We no longer do caching when there's just time stretching with no pitch adjustment, because the time

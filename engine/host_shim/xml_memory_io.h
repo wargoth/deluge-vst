@@ -14,6 +14,8 @@ class Song;
 
 namespace deluge::vst {
 
+class EmbeddedAudioBank;
+struct EmbeddedAssetArchive;
 class VstSound;
 
 class MemoryXMLSerializer final : public Serializer {
@@ -139,6 +141,8 @@ struct XmlLoadResult {
 /// `reassessRenderSkippingStatus`), and collecting non-fatal missing-sample / wavetable warnings.
 XmlLoadResult loadSoundPatchFromXml(std::string_view xml, EngineContext& ctx, Song& song, VstSound& sound,
                                     ParamManagerForTimeline& paramManager,
-                                    bool ignoreIncorrectFirmware = false);
+                                    bool ignoreIncorrectFirmware = false,
+                                    const EmbeddedAssetArchive* embeddedAssets = nullptr,
+                                    EmbeddedAudioBank* outAudioBank = nullptr);
 
 } // namespace deluge::vst

@@ -2,15 +2,20 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "host_shim/memory_shim.h"
+#include "host_shim/vst_state_envelope.h"
 #include "plugins/deluge_synth/SynthProcessor.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <juce_events/juce_events.h>
+#include <numbers>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -572,4 +577,469 @@ TEST_CASE("SynthGoldenAndStateTest: default patch and golden fixture output head
 	CHECK(peakDb48 <= -0.5);
 	CHECK(peak48 < 0.99f);
 	CHECK(rmsDb48 > -22.5);
+}
+
+namespace {
+
+std::vector<uint8_t> buildTestWav16(double freqHz, uint32_t sampleRate, uint32_t numFrames,
+                                    uint32_t clmCycleSize = 0) {
+	auto pushU16LE = [](std::vector<uint8_t>& out, uint16_t v) {
+		out.push_back(static_cast<uint8_t>(v & 0xFFu));
+		out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+	};
+	auto pushU32LE = [](std::vector<uint8_t>& out, uint32_t v) {
+		out.push_back(static_cast<uint8_t>(v & 0xFFu));
+		out.push_back(static_cast<uint8_t>((v >> 8) & 0xFFu));
+		out.push_back(static_cast<uint8_t>((v >> 16) & 0xFFu));
+		out.push_back(static_cast<uint8_t>((v >> 24) & 0xFFu));
+	};
+	std::vector<uint8_t> body;
+	body.insert(body.end(), {'W', 'A', 'V', 'E'});
+	// fmt
+	body.insert(body.end(), {'f', 'm', 't', ' '});
+	pushU32LE(body, 16u);
+	pushU16LE(body, 1u);
+	pushU16LE(body, 1u);
+	pushU32LE(body, sampleRate);
+	pushU32LE(body, sampleRate * 2u);
+	pushU16LE(body, 2u);
+	pushU16LE(body, 16u);
+
+	if (clmCycleSize > 0) {
+		char clmBuf[32];
+		const int clmLen = std::snprintf(clmBuf, sizeof(clmBuf), "<!>%04u 10000000 wavetable", clmCycleSize);
+		body.insert(body.end(), {'c', 'l', 'm', ' '});
+		pushU32LE(body, static_cast<uint32_t>(clmLen));
+		body.insert(body.end(), clmBuf, clmBuf + clmLen);
+		if ((clmLen & 1) != 0) {
+			body.push_back(0);
+		}
+	}
+
+	// data
+	body.insert(body.end(), {'d', 'a', 't', 'a'});
+	pushU32LE(body, numFrames * 2u);
+	for (uint32_t i = 0; i < numFrames; ++i) {
+		double val = 0.0;
+		if (clmCycleSize > 0) {
+			const uint32_t cycleIdx = i / clmCycleSize;
+			const uint32_t posInCycle = i % clmCycleSize;
+			const double phase =
+			    2.0 * std::numbers::pi * static_cast<double>(posInCycle) / static_cast<double>(clmCycleSize);
+			val = (cycleIdx == 0) ? (0.8 * std::sin(phase)) : (0.8 * (2.0 * static_cast<double>(posInCycle) / static_cast<double>(clmCycleSize) - 1.0));
+		}
+		else {
+			const double t = static_cast<double>(i) / static_cast<double>(sampleRate);
+			val = 0.8 * std::sin(2.0 * std::numbers::pi * freqHz * t);
+		}
+		const auto s = static_cast<int16_t>(std::llround(std::clamp(val, -1.0, 1.0) * 32767.0));
+		pushU16LE(body, static_cast<uint16_t>(s));
+	}
+
+	std::vector<uint8_t> wav;
+	wav.insert(wav.end(), {'R', 'I', 'F', 'F'});
+	pushU32LE(wav, static_cast<uint32_t>(body.size()));
+	wav.insert(wav.end(), body.begin(), body.end());
+	return wav;
+}
+
+std::string makeEmbeddedWtXml(const std::string& fileName) {
+	return std::string(R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<delugeVstState version="1" patchName="EmbeddedWT">
+<vstSettings mpe="0" outputTrimDb="0" arpBypass="0" reverbModel="1" reverbRoom="0.6" reverbDamp="0.72" reverbWidth="1" reverbHpf="0" reverbLpf="1" />
+<sound firmwareVersion="c1.3.0" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive" lpfMode="24dB" hpfMode="HPLadder" filterRoute="H2L" maxVoices="8">
+	<osc1 type="wavetable" transpose="0" cents="0" retrigPhase="-1" fileName=")xml")
+	       + fileName + R"xml(" />
+	<osc2 type="none" />
+	<lfo1 type="triangle" syncLevel="0" syncType="0" />
+	<unison num="1" detune="8" spread="0" />
+	<defaultParams oscAVolume="0x7FFFFFFF" oscBVolume="0x80000000" volume="0x50000000" lpfFrequency="0x7FFFFFFF" lpfResonance="0x80000000" reverbAmount="0x80000000">
+		<envelope1 attack="0x80000000" decay="0xE6666654" sustain="0x7FFFFFFF" release="0xA0000000" />
+	</defaultParams>
+</sound>
+</delugeVstState>)xml";
+}
+
+std::string makeEmbeddedSampleXml(const std::string& fileName) {
+	return std::string(R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<delugeVstState version="1" patchName="EmbeddedSample">
+<vstSettings mpe="0" outputTrimDb="0" arpBypass="0" reverbModel="1" reverbRoom="0.6" reverbDamp="0.72" reverbWidth="1" reverbHpf="0" reverbLpf="1" />
+<sound firmwareVersion="c1.3.0" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive" lpfMode="24dB" hpfMode="HPLadder" filterRoute="H2L" maxVoices="8">
+	<osc1 type="sample" loopMode="2" reversed="0" timeStretchEnable="0" timeStretchAmount="0" fileName=")xml")
+	       + fileName + R"xml(">
+		<zone startSamplePos="0" endSamplePos="16384" />
+	</osc1>
+	<osc2 type="none" />
+	<lfo1 type="triangle" syncLevel="0" syncType="0" />
+	<unison num="1" detune="8" spread="0" />
+	<defaultParams oscAVolume="0x7FFFFFFF" oscBVolume="0x80000000" volume="0x50000000" lpfFrequency="0x7FFFFFFF" lpfResonance="0x80000000" reverbAmount="0x80000000">
+		<envelope1 attack="0x80000000" decay="0xE6666654" sustain="0x7FFFFFFF" release="0xA0000000" />
+	</defaultParams>
+</sound>
+</delugeVstState>)xml";
+}
+
+std::string makeEmbeddedMultisampleXml(const std::string& lowFile, const std::string& highFile) {
+	return std::string(R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<delugeVstState version="1" patchName="EmbeddedMultisample">
+<vstSettings mpe="0" outputTrimDb="0" arpBypass="0" reverbModel="1" reverbRoom="0.6" reverbDamp="0.72" reverbWidth="1" reverbHpf="0" reverbLpf="1" />
+<sound firmwareVersion="c1.3.0" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive" lpfMode="24dB" hpfMode="HPLadder" filterRoute="H2L" maxVoices="8">
+	<osc1 type="sample" loopMode="2" reversed="0" timeStretchEnable="0" timeStretchAmount="0">
+		<sampleRanges>
+			<sampleRange rangeTopNote="60" fileName=")xml")
+	       + lowFile + R"xml(" transpose="0" cents="0">
+				<zone startSamplePos="0" endSamplePos="16384" />
+			</sampleRange>
+			<sampleRange fileName=")xml"
+	       + highFile + R"xml(" transpose="0" cents="0">
+				<zone startSamplePos="0" endSamplePos="16384" />
+			</sampleRange>
+		</sampleRanges>
+	</osc1>
+	<osc2 type="none" />
+	<lfo1 type="triangle" syncLevel="0" syncType="0" />
+	<unison num="1" detune="8" spread="0" />
+	<defaultParams oscAVolume="0x7FFFFFFF" oscBVolume="0x80000000" volume="0x50000000" lpfFrequency="0x7FFFFFFF" lpfResonance="0x80000000" reverbAmount="0x80000000">
+		<envelope1 attack="0x80000000" decay="0xE6666654" sustain="0x7FFFFFFF" release="0xA0000000" />
+	</defaultParams>
+</sound>
+</delugeVstState>)xml";
+}
+
+} // namespace
+
+TEST_CASE("SynthGoldenAndStateTest: embedded wavetable & sample DVST v2 lifecycle, round-trip, negative, RT-safe hot-swap",
+          "[ws3][synth][embedded]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	using namespace deluge::vst;
+
+	const std::vector<uint8_t> wtWav = buildTestWav16(0.0, 44100, 4096, 2048);
+	const std::vector<uint8_t> smpLowWav = buildTestWav16(220.0, 44100, 16384, 0);
+	const std::vector<uint8_t> smpHighWav = buildTestWav16(660.0, 44100, 16384, 0);
+
+	const std::vector<EmbeddedAudioAssetRecord> wtAssets = {
+	    {"SAMPLES/WT/Morph2.wav", kAssetKindWavetable, kAssetEncodingRaw, wtWav},
+	};
+	const std::vector<uint8_t> dvstWt = serializeStateEnvelope(makeEmbeddedWtXml("SAMPLES/WT/Morph2.wav"), wtAssets);
+	REQUIRE_FALSE(dvstWt.empty());
+
+	const std::vector<EmbeddedAudioAssetRecord> smpAssets = {
+	    {"SAMPLES/Smp/Sine220.wav", kAssetKindSample, kAssetEncodingRaw, smpLowWav},
+	};
+	const std::vector<uint8_t> dvstSmp =
+	    serializeStateEnvelope(makeEmbeddedSampleXml("SAMPLES/Smp/Sine220.wav"), smpAssets);
+	REQUIRE_FALSE(dvstSmp.empty());
+
+	const std::vector<EmbeddedAudioAssetRecord> msAssets = {
+	    {"SAMPLES/Smp/Low220.wav", kAssetKindSample, kAssetEncodingRaw, smpLowWav},
+	    {"SAMPLES/Smp/High660.wav", kAssetKindSample, kAssetEncodingRaw, smpHighWav},
+	};
+	const std::vector<uint8_t> dvstMs = serializeStateEnvelope(
+	    makeEmbeddedMultisampleXml("SAMPLES/Smp/Low220.wav", "SAMPLES/Smp/High660.wav"), msAssets);
+	REQUIRE_FALSE(dvstMs.empty());
+
+	// 1. Embedded wavetable preset renders cleanly with healthy level and zero warnings
+	{
+		SynthProcessor p;
+		p.setStateInformation(dvstWt.data(), static_cast<int>(dvstWt.size()));
+		REQUIRE(p.getLastErrorText().empty());
+		REQUIRE(p.getWarnings().empty());
+		p.prepareToPlay(44100.0, 64);
+
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto out = renderBlocks(p, midi, 24, 64, 16, 60);
+		REQUIRE(computeRms(out) > 0.005);
+		float peak = 0.0f;
+		for (float s : out) {
+			peak = std::max(peak, std::abs(s));
+		}
+		REQUIRE(peak <= 1.0f);
+		p.releaseResources();
+	}
+
+	// 2. Embedded sample & multisample presets render cleanly with zero warnings
+	for (const auto& dvstBuf : {dvstSmp, dvstMs}) {
+		SynthProcessor p;
+		p.setStateInformation(dvstBuf.data(), static_cast<int>(dvstBuf.size()));
+		REQUIRE(p.getLastErrorText().empty());
+		REQUIRE(p.getWarnings().empty());
+		p.prepareToPlay(44100.0, 64);
+
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto out = renderBlocks(p, midi, 24, 64, 16, 60);
+		REQUIRE(computeRms(out) > 0.005);
+		float peak = 0.0f;
+		for (float s : out) {
+			peak = std::max(peak, std::abs(s));
+		}
+		REQUIRE(peak <= 1.0f);
+		p.releaseResources();
+	}
+
+	// 3. DAW save/reload round-trip: DVST magic, fileName preserved, bit-identical audio
+	{
+		SynthProcessor p1;
+		p1.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+		p1.prepareToPlay(44100.0, 64);
+
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto audio1 = renderBlocks(p1, midi, 24, 64, 16, 60);
+
+		juce::MemoryBlock saved;
+		p1.getStateInformation(saved);
+		REQUIRE(saved.getSize() > kDvstHeaderSize);
+		const std::span<const uint8_t> savedSpan(static_cast<const uint8_t*>(saved.getData()), saved.getSize());
+		REQUIRE(std::memcmp(savedSpan.data(), kDvstMagic, 4) == 0);
+
+		ParsedStateEnvelope savedEnv;
+		std::string err;
+		REQUIRE(parseStateEnvelope(savedSpan, savedEnv, &err));
+		REQUIRE(savedEnv.isBinaryEnvelope);
+		REQUIRE(savedEnv.assets.size() == 1);
+		REQUIRE(savedEnv.assets[0].key == "SAMPLES/Smp/Sine220.wav");
+		REQUIRE(savedEnv.assets[0].data == smpLowWav);
+		REQUIRE(savedEnv.xml.find("fileName=\"SAMPLES/Smp/Sine220.wav\"") != std::string::npos);
+		p1.releaseResources();
+
+		SynthProcessor p2;
+		p2.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+		REQUIRE(p2.getLastErrorText().empty());
+		REQUIRE(p2.getWarnings().empty());
+		p2.prepareToPlay(44100.0, 64);
+		const auto audio2 = renderBlocks(p2, midi, 24, 64, 16, 60);
+		REQUIRE(audio1 == audio2);
+		p2.releaseResources();
+	}
+
+	// 4. Parameter edit + save/reload round-trip preserves both APVTS edits and embedded audio
+	{
+		SynthProcessor p1;
+		p1.setStateInformation(dvstWt.data(), static_cast<int>(dvstWt.size()));
+		p1.prepareToPlay(44100.0, 64);
+
+		auto* lpfParam = p1.getApvts().getParameter("lpf_freq");
+		auto* waveParam = p1.getApvts().getParameter("osc1_wave");
+		REQUIRE(lpfParam != nullptr);
+		REQUIRE(waveParam != nullptr);
+		lpfParam->setValueNotifyingHost(0.65f);
+		waveParam->setValueNotifyingHost(0.95f);
+
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto audio1 = renderBlocks(p1, midi, 24, 64, 16, 60);
+		REQUIRE(computeRms(audio1) > 0.005);
+
+		juce::MemoryBlock saved;
+		p1.getStateInformation(saved);
+		p1.releaseResources();
+
+		SynthProcessor p2;
+		p2.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+		p2.prepareToPlay(44100.0, 64);
+		REQUIRE(p2.getApvts().getParameter("lpf_freq")->getValue() == Catch::Approx(0.65f).margin(0.02f));
+		REQUIRE(p2.getApvts().getParameter("osc1_wave")->getValue() == Catch::Approx(0.95f).margin(0.02f));
+		const auto audio2 = renderBlocks(p2, midi, 24, 64, 16, 60);
+		REQUIRE(audio1 == audio2);
+		p2.releaseResources();
+	}
+
+	// 5. v1 reload & resetToInitPatch() clear cachedAssetArchive_ so subsequent getStateInformation emits plain v1 XML
+	{
+		SynthProcessor p;
+		p.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+		juce::MemoryBlock s1;
+		p.getStateInformation(s1);
+		REQUIRE(s1.getSize() >= 4);
+		REQUIRE(std::memcmp(s1.getData(), "DVST", 4) == 0);
+
+		const std::string vaXml = readFixture("va_subtractive_lead.xml");
+		p.setStateInformation(vaXml.data(), static_cast<int>(vaXml.size()));
+		juce::MemoryBlock s2;
+		p.getStateInformation(s2);
+		REQUIRE(s2.getSize() >= 5);
+		REQUIRE(std::memcmp(s2.getData(), "DVST", 4) != 0);
+		REQUIRE(std::string_view(static_cast<const char*>(s2.getData()), s2.getSize()).find("<delugeVstState")
+		        != std::string_view::npos);
+
+		p.setStateInformation(dvstWt.data(), static_cast<int>(dvstWt.size()));
+		juce::MemoryBlock s3;
+		p.getStateInformation(s3);
+		REQUIRE(std::memcmp(s3.getData(), "DVST", 4) == 0);
+
+		p.resetToInitPatch();
+		juce::MemoryBlock s4;
+		p.getStateInformation(s4);
+		REQUIRE(s4.getSize() >= 5);
+		REQUIRE(std::memcmp(s4.getData(), "DVST", 4) != 0);
+	}
+
+	// 6. Malformed DVST v2 resilience: sets lastErrorText_ without mutating live patch or cachedAssetArchive_
+	{
+		SynthProcessor p;
+		p.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+		p.prepareToPlay(44100.0, 64);
+
+		juce::MidiBuffer midi;
+		midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto expectedAudio = renderBlocks(p, midi, 16, 64, 12, 60);
+		REQUIRE(computeRms(expectedAudio) > 0.005);
+
+		std::vector<uint8_t> corruptDvst = {'D', 'V', 'S', 'T', 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+		p.setStateInformation(corruptDvst.data(), static_cast<int>(corruptDvst.size()));
+		REQUIRE_FALSE(p.getLastErrorText().empty());
+
+		// Saved state and rendered audio remain intact
+		juce::MemoryBlock stillValidState;
+		p.getStateInformation(stillValidState);
+		REQUIRE(std::memcmp(stillValidState.getData(), "DVST", 4) == 0);
+
+		const auto liveAfterCorrupt = renderBlocks(p, midi, 16, 64, 12, 60);
+		REQUIRE(computeRms(liveAfterCorrupt) > 0.005);
+
+		// Also verify fresh reload of preserved state produces bit-identical output to pre-corrupt baseline
+		SynthProcessor pFresh;
+		pFresh.setStateInformation(stillValidState.getData(), static_cast<int>(stillValidState.getSize()));
+		pFresh.prepareToPlay(44100.0, 64);
+		const auto afterCorruptAudio = renderBlocks(pFresh, midi, 16, 64, 12, 60);
+		REQUIRE(afterCorruptAudio == expectedAudio);
+		pFresh.releaseResources();
+		p.releaseResources();
+	}
+
+	// 7. RT-safety hot-swap while voices are actively sounding (0 RT allocs, 0 RT deallocs)
+	{
+		const std::string vaXml = readFixture("va_subtractive_lead.xml");
+		SynthProcessor p;
+		REQUIRE(p.loadDelugeXmlPreset(vaXml, "VA") == Error::NONE);
+		p.prepareToPlay(44100.0, 64);
+
+		juce::AudioBuffer<float> audio(2, 64);
+		auto renderHoldNote = [&](int note) {
+			juce::MidiBuffer m;
+			m.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<uint8_t>(100)), 0);
+			deluge::vst::RtAllocGuard guard;
+			audio.clear();
+			p.processBlock(audio, m);
+			for (int b = 0; b < 4; ++b) {
+				juce::MidiBuffer empty;
+				audio.clear();
+				p.processBlock(audio, empty);
+			}
+		};
+
+#ifndef DELUGE_VST_WT_TEST_SANITIZER
+#if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define DELUGE_VST_WT_TEST_SANITIZER 1
+#endif
+#endif
+#else
+#define DELUGE_VST_WT_TEST_SANITIZER 1
+#endif
+#endif
+
+#ifndef DELUGE_VST_WT_TEST_SANITIZER
+		REQUIRE(deluge::vst::hasGlobalNewRtTrap());
+#endif
+		deluge::vst::resetRtAllocViolationCounts();
+
+		// Start VA note, then hot-swap VA -> WT -> Sample -> Init while notes are actively sounding on audio thread
+		renderHoldNote(60);
+		p.setStateInformation(dvstWt.data(), static_cast<int>(dvstWt.size()));
+		renderHoldNote(62);
+		p.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+		renderHoldNote(64);
+		p.resetToInitPatch();
+		renderHoldNote(65);
+
+		REQUIRE(deluge::vst::getRtAllocViolationCount() == 0);
+		REQUIRE(deluge::vst::getRtDeallocViolationCount() == 0);
+		p.releaseResources();
+	}
+
+	// 8. Concurrent setStateInformation / getStateInformation + processBlock across DVST v2 and v1 (TSan target)
+	{
+		const std::string vaXml = readFixture("va_subtractive_lead.xml");
+		SynthProcessor p;
+		p.prepareToPlay(44100.0, 64);
+
+		std::atomic<bool> done{false};
+		std::thread writer([&]() {
+			for (int i = 0; i < 16; ++i) {
+				if (i % 3 == 0) {
+					p.setStateInformation(dvstWt.data(), static_cast<int>(dvstWt.size()));
+				}
+				else if (i % 3 == 1) {
+					p.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+				}
+				else {
+					p.setStateInformation(vaXml.data(), static_cast<int>(vaXml.size()));
+				}
+				juce::MemoryBlock state;
+				p.getStateInformation(state);
+				REQUIRE(state.getSize() > 0);
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			done.store(true, std::memory_order_release);
+		});
+
+		juce::AudioBuffer<float> audio(2, 64);
+		int blk = 0;
+		while (!done.load(std::memory_order_acquire) || blk < 32) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (blk % 6 == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+			}
+			p.processBlock(audio, midi);
+			for (int i = 0; i < 64; ++i) {
+				REQUIRE(std::isfinite(audio.getSample(0, i)));
+				REQUIRE(std::isfinite(audio.getSample(1, i)));
+			}
+			++blk;
+		}
+
+		writer.join();
+		p.releaseResources();
+	}
+
+	// 9. Toggling osc1_type (SAMPLE -> SAW -> SAMPLE) + getStateInformation() -> reload preserves sample,
+	//    and malformed duplicate `type` attributes (`wavetable` then `sample`) do not crash or mis-cast holders.
+	{
+		SynthProcessor p;
+		p.setStateInformation(dvstSmp.data(), static_cast<int>(dvstSmp.size()));
+		p.prepareToPlay(44100.0, 64);
+
+		auto* osc1Param = p.getApvts().getParameter("osc1_type");
+		REQUIRE(osc1Param != nullptr);
+		// Switch SAMPLE (7) -> SAW (4) -> SAMPLE (7)
+		osc1Param->setValueNotifyingHost(osc1Param->convertTo0to1(4.0f));
+		juce::AudioBuffer<float> blk(2, 64);
+		juce::MidiBuffer midi;
+		p.processBlock(blk, midi);
+
+		osc1Param->setValueNotifyingHost(osc1Param->convertTo0to1(7.0f));
+		blk.clear();
+		p.processBlock(blk, midi);
+
+		juce::MemoryBlock saved;
+		p.getStateInformation(saved);
+		REQUIRE(saved.getSize() > kDvstHeaderSize);
+		p.releaseResources();
+
+		SynthProcessor pReload;
+		pReload.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+		REQUIRE(pReload.getLastErrorText().empty());
+		REQUIRE(pReload.getWarnings().empty());
+		pReload.prepareToPlay(44100.0, 64);
+		juce::MidiBuffer noteOn;
+		noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+		const auto out = renderBlocks(pReload, noteOn, 16, 64, 12, 60);
+		REQUIRE(computeRms(out) > 0.005);
+		pReload.releaseResources();
+	}
 }

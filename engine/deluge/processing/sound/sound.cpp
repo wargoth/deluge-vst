@@ -3180,8 +3180,8 @@ void Sound::setNumUnison(int32_t newNum, ModelStackWithSoundFlags* modelStack) {
 						}
 					}
 					else if (newNum < oldNum) {
-						for (int32_t l = 0; l < kNumClustersLoadedAhead; l++) {
-							voice->unisonParts[newNum].sources[s].unassign(false);
+						for (int32_t u = newNum; u < oldNum; ++u) {
+							voice->unisonParts[u].sources[s].unassign(false);
 						}
 					}
 				}

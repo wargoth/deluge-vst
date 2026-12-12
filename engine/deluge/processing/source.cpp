@@ -86,7 +86,7 @@ void Source::recalculateFineTuner() {
 }
 
 // This function has to give the same result as Sound::renderingVoicesInStereo(). The duplication is for optimization.
-bool Source::renderInStereo(Sound* s, SampleHolder* sampleHolder) {
+bool Source::renderInStereo(Sound* s, AudioFileHolder* sampleHolder) {
 	if (!AudioEngine::getRenderInStereo()) {
 		return false;
 	}

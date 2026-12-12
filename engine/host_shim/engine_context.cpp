@@ -7,6 +7,7 @@
 #include "dsp/dx/pitchenv.h"
 #include "gui/l10n/l10n.h"
 #include "model/voice/voice.h"
+#include "model/voice/voice_sample.h"
 #include "modulation/params/param_manager.h"
 #include "playback/playback_handler.h"
 #include "processing/sound/sound.h"
@@ -119,8 +120,10 @@ void initImmutableTablesOnce() noexcept {
 
 template class FixedObjectPool<Voice>;
 template class FixedObjectPool<DxVoice>;
+template class FixedObjectPool<VoiceSample>;
 template FixedObjectPool<Voice>::pointer_type FixedObjectPool<Voice>::acquire<Sound&>(Sound&);
 template gsl::owner<DxVoice*> FixedObjectPool<DxVoice>::acquireRaw<>();
+template gsl::owner<VoiceSample*> FixedObjectPool<VoiceSample>::acquireRaw<>();
 
 EngineContext::EngineContext() {
 	initImmutableTablesOnce();
@@ -128,6 +131,7 @@ EngineContext::EngineContext() {
 	sounds.reserve(16);
 	voicePool.reserve(kMaxVoicesPerInstance);
 	dxVoicePool.reserve(kMaxDxVoicesPerInstance);
+	voiceSamplePool.reserve(kMaxVoiceSamplesPerInstance);
 	stutterer.prepare();
 	transport.setBpm(120.0);
 	zeroGuardLanes();
@@ -137,12 +141,14 @@ EngineContext::~EngineContext() {
 	sounds.clear();
 	voicePool.clear();
 	dxVoicePool.clear();
+	voiceSamplePool.clear();
 }
 
 void EngineContext::zeroGuardLanes() noexcept {
 	for (auto& row : spareRenderingBuffer) {
 		std::memset(&row[SSI_TX_BUFFER_NUM_SAMPLES], 0, 4 * sizeof(int32_t));
 	}
+	std::memset(&stereoSampleTempBuffer[2 * SSI_TX_BUFFER_NUM_SAMPLES], 0, 8 * sizeof(int32_t));
 	std::memset(&oscSyncRenderingBuffer[SSI_TX_BUFFER_NUM_SAMPLES], 0, 4 * sizeof(int32_t));
 	std::memset(&soundMemory[SSI_TX_BUFFER_NUM_SAMPLES * 2], 0, 8 * sizeof(q31_t));
 }

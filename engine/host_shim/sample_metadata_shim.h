@@ -2,6 +2,7 @@
 
 #include "definitions_cxx.hpp"
 #include "util/d_string.h"
+#include "util/firmware_version.h"
 #include "util/phase_increment_fine_tuner.h"
 #include <cstdint>
 
@@ -48,7 +49,9 @@ public:
 	~SampleHolder() override = default;
 
 	virtual void claimClusterReasons(bool /*reversed*/, int32_t /*clusterLoadInstruction*/ = CLUSTER_ENQUEUE) {}
-	int32_t getLengthInSamplesAtSystemSampleRate(bool /*forTimeStretching*/ = false) const { return 1; }
+	[[nodiscard]] uint32_t getEndPos(bool forTimeStretching = false) const noexcept;
+	[[nodiscard]] int64_t getDurationInSamples(bool forTimeStretching = false) const noexcept;
+	[[nodiscard]] int32_t getLengthInSamplesAtSystemSampleRate(bool forTimeStretching = false) const noexcept;
 
 	uint32_t startPos{0};
 	uint32_t endPos{0};
@@ -59,6 +62,8 @@ class SampleHolderForVoice final : public SampleHolder {
 public:
 	SampleHolderForVoice() { audioFileType = AudioFileType::SAMPLE; }
 	~SampleHolderForVoice() override = default;
+
+	void onSampleAttached(bool reversed, FirmwareVersion songFw) noexcept;
 
 	void unassignAllClusterReasons(bool /*beingDestructed*/ = false) override {}
 	void setCents(int32_t newCents) {

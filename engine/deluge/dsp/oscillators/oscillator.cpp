@@ -21,6 +21,8 @@
 #include "processing/render_wave.h"
 #include "storage/wave_table/wave_table.h"
 #include "util/fixedpoint.h"
+#include <algorithm>
+#include <cstring>
 
 namespace deluge::dsp {
 __attribute__((optimize("unroll-loops"))) void
@@ -37,7 +39,7 @@ Oscillator::renderOsc(OscType type, int32_t amplitude, int32_t* bufferStart, int
 
 	bool doPulseWave = false;
 
-	int32_t resetterDivideByPhaseIncrement;
+	int32_t resetterDivideByPhaseIncrement = 0;
 	const int16_t* table;
 
 	// For cases other than sines and triangles, we use these standard table lookup size thingies. We need to work this
@@ -150,10 +152,29 @@ skipPastOscSyncStuff:
 	}
 
 	else if (type == OscType::WAVETABLE) {
+		if (waveTable == nullptr || !waveTable->isPlayable()) {
+			if (!applyAmplitude && bufferStart != nullptr && numSamples > 0) {
+				std::memset(bufferStart, 0, static_cast<std::size_t>(numSamples) * sizeof(int32_t));
+			}
+			maybeStorePhase(type, startPhase, phase, doPulseWave);
+			return;
+		}
+
+		const int32_t waveIndex = static_cast<int32_t>(
+		    std::clamp<int64_t>(static_cast<int64_t>(sourceWaveIndexLastTime) + 1073741824LL, 0LL, 0x7FFFFFFFLL));
+		int32_t* const oscSyncBuf = deluge::vst::getActiveContext().oscSyncRenderingBuffer;
+		int32_t* const wavetableRenderingBuffer = applyAmplitude ? oscSyncBuf : bufferStart;
+
+		phase = waveTable->render(wavetableRenderingBuffer, numSamples, phaseIncrement, phase, doOscSync, resetterPhase,
+		                          resetterPhaseIncrement, resetterDivideByPhaseIncrement, retriggerPhase, waveIndex,
+		                          waveIndexIncrement);
+
+		amplitude <<= 3;
+		amplitudeIncrement <<= 3;
+		if (applyAmplitude) {
+			applyAmplitudeVectorToBuffer(amplitude, numSamples, amplitudeIncrement, bufferStart, oscSyncBuf);
+		}
 		maybeStorePhase(type, startPhase, phase, doPulseWave);
-		(void)waveTable;
-		(void)waveIndexIncrement;
-		(void)sourceWaveIndexLastTime;
 		return;
 	}
 

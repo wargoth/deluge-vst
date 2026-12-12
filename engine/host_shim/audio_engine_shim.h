@@ -49,8 +49,8 @@ inline void logAction(char const*) noexcept {}
 inline bool allowedToStartVoice() noexcept { return true; }
 inline void routineWithClusterLoading(bool = false) noexcept {}
 inline void logAudioAction(char const*, const char*, int) noexcept {}
-inline VoiceSample* solicitVoiceSample() noexcept { return nullptr; }
-inline void voiceSampleUnassigned(VoiceSample*) noexcept {}
+VoiceSample* solicitVoiceSample() noexcept;
+void voiceSampleUnassigned(VoiceSample* voiceSample) noexcept;
 inline TimeStretcher* solicitTimeStretcher() noexcept { return nullptr; }
 inline void timeStretcherUnassigned(TimeStretcher*) noexcept {}
 inline LiveInputBuffer* getOrCreateLiveInputBuffer(OscType, bool) noexcept { return nullptr; }

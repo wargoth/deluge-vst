@@ -42,6 +42,7 @@ bool VoiceUnisonPartSource::noteOn(Voice* voice, Source* source, VoiceSamplePlay
 
 		if ((guide->audioFileHolder == nullptr) || (guide->audioFileHolder->audioFile == nullptr)
 		    || ((Sample*)guide->audioFileHolder->audioFile)->unplayable) {
+			active = false;
 			return true; // We didn't succeed, but don't want to stop the whole Voice from sounding necessarily
 		}
 
@@ -136,7 +137,7 @@ bool VoiceUnisonPartSource::getPitchAndSpeedParams(Source* source, VoiceSamplePl
 		                       >> 32; // No rounding. Should be fine?
 
 		// To stop things getting insane, limit to 32x speed
-		if ((sampleLengthInSamples >> 5) > *noteLengthInSamples) {
+		if (*noteLengthInSamples == 0 || (sampleLengthInSamples >> 5) > *noteLengthInSamples) {
 			return false;
 		}
 

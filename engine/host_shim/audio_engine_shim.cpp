@@ -1,6 +1,7 @@
 #include "processing/engines/audio_engine.h"
 #include "host_shim/engine_context.h"
 #include "model/voice/voice.h"
+#include "model/voice/voice_sample.h"
 #include "processing/sound/sound.h"
 #include "util/exceptions.h"
 
@@ -97,6 +98,22 @@ void unregisterSound(Sound* sound) noexcept {
 VoicePtr acquireVoice(Sound& sound) {
 	auto& ctx = deluge::vst::getActiveContext();
 	return ctx.voicePool.acquire(sound);
+}
+
+VoiceSample* solicitVoiceSample() noexcept {
+	if (auto* ctx = deluge::vst::tryGetActiveContext()) {
+		return ctx->voiceSamplePool.acquireRaw();
+	}
+	return nullptr;
+}
+
+void voiceSampleUnassigned(VoiceSample* voiceSample) noexcept {
+	if (voiceSample == nullptr) {
+		return;
+	}
+	if (auto* ctx = deluge::vst::tryGetActiveContext()) {
+		ctx->voiceSamplePool.recycle(voiceSample);
+	}
 }
 
 } // namespace AudioEngine

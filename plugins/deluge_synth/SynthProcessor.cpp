@@ -4,6 +4,7 @@
 #include "common/denormal_guard.h"
 #include "dsp/dx/dx7note.h"
 #include "host_shim/model_stack_storage.h"
+#include "host_shim/vst_state_envelope.h"
 #include "host_shim/xml_memory_io.h"
 #include "model/model_stack.h"
 #include "modulation/params/param_set.h"
@@ -32,7 +33,9 @@ std::string formatFirmwareBadge(const FirmwareVersion& fw) {
 }
 
 void swapSoundStateImpl(VstSound& src, VstSound& dst, ParamManagerForTimeline& srcPm,
-                        ParamManagerForTimeline& dstPm, Song& dstSong) {
+                        ParamManagerForTimeline& dstPm, Song& dstSong,
+                        std::unique_ptr<EmbeddedAudioBank>& liveAudioBank,
+                        std::unique_ptr<EmbeddedAudioBank>& snapAudioBank) {
 	dst.killAllVoices();
 	dst.arpeggiator.reset();
 
@@ -101,6 +104,9 @@ void swapSoundStateImpl(VstSound& src, VstSound& dst, ParamManagerForTimeline& s
 		ss.dxPatchChanged = false;
 	}
 
+	// Swap decoded Sample/WaveTable ownership O(1) so old bank retires inside snap for off-thread destruction.
+	std::swap(liveAudioBank, snapAudioBank);
+
 	// Swap ParamManager collections O(1) so old collections retire inside srcPm for off-thread destruction.
 	dstPm.swapParamCollectionsWith(&srcPm);
 	dstPm.getUnpatchedParamSet()->kind = params::Kind::UNPATCHED_SOUND;
@@ -119,6 +125,20 @@ void swapSoundStateImpl(VstSound& src, VstSound& dst, ParamManagerForTimeline& s
 	patchCableSet->setupPatching(msPatch);
 	dst.patcher.performInitialPatching(dst, dstPm);
 	dst.reassessRenderSkippingStatus(ms->addSoundFlags());
+}
+
+void destroyParsedPatchState(std::unique_ptr<ParsedPatchState> state) {
+	if (!state) {
+		return;
+	}
+	if (state->scratchCtx && state->sound) {
+		ScopedEngineContext scope(*state->scratchCtx);
+		Song* prevSong = currentSong;
+		currentSong = state->scratchSong.get();
+		state->sound->killAllVoices();
+		state->sound.reset();
+		currentSong = prevSong;
+	}
 }
 
 } // namespace
@@ -157,15 +177,7 @@ SynthProcessor::~SynthProcessor() {
 	cancelPendingUpdate();
 	stopTimer();
 	if (auto* pending = pendingPreset_.exchange(nullptr, std::memory_order_acq_rel)) {
-		std::unique_ptr<ParsedPatchState> pPtr(pending);
-		if (pPtr->scratchCtx && pPtr->sound) {
-			ScopedEngineContext scope(*pPtr->scratchCtx);
-			Song* prevSong = currentSong;
-			currentSong = pPtr->scratchSong.get();
-			pPtr->sound->killAllVoices();
-			pPtr->sound.reset();
-			currentSong = prevSong;
-		}
+		destroyParsedPatchState(std::unique_ptr<ParsedPatchState>(pending));
 	}
 	drainRetiredSnapshots();
 	if (ctx_ && sound_) {
@@ -176,6 +188,7 @@ SynthProcessor::~SynthProcessor() {
 		sound_.reset();
 		currentSong = prevSong;
 	}
+	liveAudioBank_.reset();
 }
 
 void SynthProcessor::initializeDefaultPatchOnAudioState() {
@@ -525,13 +538,14 @@ double SynthProcessor::getTailLengthSeconds() const {
 	return tailLengthSeconds_.load(std::memory_order_relaxed);
 }
 
-std::unique_ptr<ParsedPatchState> SynthProcessor::parseXmlToSnapshot(std::string_view xml,
-                                                                     std::string_view patchName) {
+std::unique_ptr<ParsedPatchState> SynthProcessor::parseXmlToSnapshot(
+    std::string_view xml, std::string_view patchName, std::shared_ptr<const EmbeddedAssetArchive> assetArchive) {
 	if (xml.empty()) {
 		return nullptr;
 	}
 
 	auto snap = std::make_unique<ParsedPatchState>();
+	snap->assetArchive = std::move(assetArchive);
 	std::string innerSoundXml;
 
 	// Accept BOTH `<delugeVstState>` wrapper and raw `<sound>`/`<synth>` Deluge XML!
@@ -612,16 +626,21 @@ std::unique_ptr<ParsedPatchState> SynthProcessor::parseXmlToSnapshot(std::string
 
 	snap->scratchCtx = std::make_unique<EngineContext>();
 	snap->scratchSong = std::make_unique<Song>(snap->scratchCtx->song);
+	if (snap->assetArchive != nullptr && !snap->assetArchive->assets.empty()) {
+		snap->audioBank = std::make_unique<EmbeddedAudioBank>();
+	}
 	{
 		ScopedEngineContext scope(*snap->scratchCtx);
 		Song* prevSong = currentSong;
 		currentSong = snap->scratchSong.get();
 		snap->sound = std::make_unique<VstSound>();
 		auto res = loadSoundPatchFromXml(innerSoundXml, *snap->scratchCtx, *snap->scratchSong, *snap->sound,
-		                                 snap->paramManager, false);
+		                                 snap->paramManager, false, snap->assetArchive.get(),
+		                                 snap->audioBank.get());
 		currentSong = prevSong;
 
 		if (res.error != Error::NONE) {
+			destroyParsedPatchState(std::move(snap));
 			return nullptr;
 		}
 		snap->warnings = std::move(res.warnings);
@@ -646,7 +665,7 @@ std::unique_ptr<ParsedPatchState> SynthProcessor::parseXmlToSnapshot(std::string
 }
 
 void SynthProcessor::applySnapshotToLiveEngine(ParsedPatchState& snap) {
-	swapSoundStateImpl(*snap.sound, *sound_, snap.paramManager, paramManager_, *song_);
+	swapSoundStateImpl(*snap.sound, *sound_, snap.paramManager, paramManager_, *song_, liveAudioBank_, snap.audioBank);
 
 	if (snap.hasWrapperMeta) {
 		mpeEnabled_ = snap.mpeEnabled;
@@ -700,15 +719,7 @@ void SynthProcessor::drainRetiredSnapshots() {
 	while (list != nullptr) {
 		ParsedPatchState* next = list->nextRetired;
 		list->nextRetired = nullptr;
-		std::unique_ptr<ParsedPatchState> s(list);
-		if (s->scratchCtx && s->sound) {
-			ScopedEngineContext scope(*s->scratchCtx);
-			Song* prevSong = currentSong;
-			currentSong = s->scratchSong.get();
-			s->sound->killAllVoices();
-			s->sound.reset();
-			currentSong = prevSong;
-		}
+		destroyParsedPatchState(std::unique_ptr<ParsedPatchState>(list));
 		list = next;
 	}
 }
@@ -763,23 +774,21 @@ void SynthProcessor::flushPendingPresetForTesting() {
 		currentSong = song_.get();
 		applySnapshotToLiveEngine(*pPtr);
 		currentSong = prevSong;
-		if (pPtr->scratchCtx && pPtr->sound) {
-			ScopedEngineContext sScope(*pPtr->scratchCtx);
-			Song* pSong = currentSong;
-			currentSong = pPtr->scratchSong.get();
-			pPtr->sound->killAllVoices();
-			pPtr->sound.reset();
-			currentSong = pSong;
-		}
+		destroyParsedPatchState(std::move(pPtr));
 	}
 	drainRetiredSnapshots();
 	paramBridge_.syncSnapshotToApvtsOnMessageThread(apvts_);
 }
 
 Error SynthProcessor::loadDelugeXmlPreset(std::string_view xml, std::string_view patchName) {
+	return loadDelugeState(xml, nullptr, patchName);
+}
+
+Error SynthProcessor::loadDelugeState(std::string_view xml, std::shared_ptr<const EmbeddedAssetArchive> assetArchive,
+                                      std::string_view patchName) {
 	std::lock_guard<std::mutex> stateLock(nonRtStateMutex_);
 	drainRetiredSnapshots();
-	auto snap = parseXmlToSnapshot(xml, patchName);
+	auto snap = parseXmlToSnapshot(xml, patchName, std::move(assetArchive));
 	if (!snap) {
 		std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
 		lastErrorText_ = "Invalid or incompatible Deluge XML patch.";
@@ -788,6 +797,8 @@ Error SynthProcessor::loadDelugeXmlPreset(std::string_view xml, std::string_view
 
 	{
 		std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
+		// Unconditionally assign cachedAssetArchive_ so loading a plain v1 XML preset clears any stale archive.
+		cachedAssetArchive_ = snap->assetArchive;
 		cachedPatchXml_ = snap->sourceXml;
 		cachedPatchName_ = snap->patchName;
 		cachedFirmwareBadge_ = snap->firmwareVersionText;
@@ -807,15 +818,7 @@ Error SynthProcessor::loadDelugeXmlPreset(std::string_view xml, std::string_view
 
 	ParsedPatchState* prev = pendingPreset_.exchange(snap.release(), std::memory_order_acq_rel);
 	if (prev != nullptr) {
-		std::unique_ptr<ParsedPatchState> pPtr(prev);
-		if (pPtr->scratchCtx && pPtr->sound) {
-			ScopedEngineContext scope(*pPtr->scratchCtx);
-			Song* prevSong = currentSong;
-			currentSong = pPtr->scratchSong.get();
-			pPtr->sound->killAllVoices();
-			pPtr->sound.reset();
-			currentSong = prevSong;
-		}
+		destroyParsedPatchState(std::unique_ptr<ParsedPatchState>(prev));
 	}
 
 	// If audio is not running (e.g. offline test / suspended host), apply immediately while holding nonRtStateMutex_
@@ -828,14 +831,7 @@ Error SynthProcessor::loadDelugeXmlPreset(std::string_view xml, std::string_view
 			currentSong = song_.get();
 			applySnapshotToLiveEngine(*pPtr);
 			currentSong = prevSong;
-			if (pPtr->scratchCtx && pPtr->sound) {
-				ScopedEngineContext sScope(*pPtr->scratchCtx);
-				Song* pSong = currentSong;
-				currentSong = pPtr->scratchSong.get();
-				pPtr->sound->killAllVoices();
-				pPtr->sound.reset();
-				currentSong = pSong;
-			}
+			destroyParsedPatchState(std::move(pPtr));
 		}
 		paramBridge_.syncSnapshotToApvtsOnMessageThread(apvts_);
 	}
@@ -877,6 +873,7 @@ void SynthProcessor::resetToInitPatch() {
 
 	{
 		std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
+		cachedAssetArchive_.reset();
 		cachedPatchXml_ = snap->sourceXml;
 		cachedPatchName_ = snap->patchName;
 		cachedFirmwareBadge_ = snap->firmwareVersionText;
@@ -887,15 +884,7 @@ void SynthProcessor::resetToInitPatch() {
 
 	ParsedPatchState* prev = pendingPreset_.exchange(snap.release(), std::memory_order_acq_rel);
 	if (prev != nullptr) {
-		std::unique_ptr<ParsedPatchState> pPtr(prev);
-		if (pPtr->scratchCtx && pPtr->sound) {
-			ScopedEngineContext scope(*pPtr->scratchCtx);
-			Song* prevSong = currentSong;
-			currentSong = pPtr->scratchSong.get();
-			pPtr->sound->killAllVoices();
-			pPtr->sound.reset();
-			currentSong = prevSong;
-		}
+		destroyParsedPatchState(std::unique_ptr<ParsedPatchState>(prev));
 	}
 	if (!isPrepared_.load(std::memory_order_acquire)) {
 		ParsedPatchState* unconsumed = pendingPreset_.exchange(nullptr, std::memory_order_acq_rel);
@@ -906,14 +895,7 @@ void SynthProcessor::resetToInitPatch() {
 			currentSong = song_.get();
 			applySnapshotToLiveEngine(*pPtr);
 			currentSong = prevSong;
-			if (pPtr->scratchCtx && pPtr->sound) {
-				ScopedEngineContext sScope(*pPtr->scratchCtx);
-				Song* pSong = currentSong;
-				currentSong = pPtr->scratchSong.get();
-				pPtr->sound->killAllVoices();
-				pPtr->sound.reset();
-				currentSong = pSong;
-			}
+			destroyParsedPatchState(std::move(pPtr));
 		}
 		paramBridge_.syncSnapshotToApvtsOnMessageThread(apvts_);
 	}
@@ -942,8 +924,12 @@ std::string SynthProcessor::exportDelugeXmlPreset() {
 	currentSong = tmpSong.get();
 	auto tmpSound = std::make_unique<VstSound>();
 	ParamManagerForTimeline tmpPm;
-	auto res = loadSoundPatchFromXml(baseXml, *tmpCtx, *tmpSong, *tmpSound, tmpPm, true);
+	// Export needs only XML structure + parameter values; skipping embedded WAV/AIFF decoding and wavetable FFTs
+	// avoids multi-hundred-millisecond work on every DAW auto-save while preserving fileName and zone metadata.
+	auto res = loadSoundPatchFromXml(baseXml, *tmpCtx, *tmpSong, *tmpSound, tmpPm, true, nullptr, nullptr);
 	if (res.error != Error::NONE) {
+		tmpSound->killAllVoices();
+		tmpSound.reset();
 		currentSong = prevSong;
 		return baseXml;
 	}
@@ -981,20 +967,14 @@ void SynthProcessor::getStateInformation(juce::MemoryBlock& destData) {
 			currentSong = song_.get();
 			applySnapshotToLiveEngine(*pPtr);
 			currentSong = prevSong;
-			if (pPtr->scratchCtx && pPtr->sound) {
-				ScopedEngineContext sScope(*pPtr->scratchCtx);
-				Song* pSong = currentSong;
-				currentSong = pPtr->scratchSong.get();
-				pPtr->sound->killAllVoices();
-				pPtr->sound.reset();
-				currentSong = pSong;
-			}
+			destroyParsedPatchState(std::move(pPtr));
 		}
 		paramBridge_.syncSnapshotToApvtsOnMessageThread(apvts_);
 	}
 
 	std::string patchNameCopy;
 	std::string baseXmlCopy;
+	std::shared_ptr<const EmbeddedAssetArchive> archiveCopy;
 	bool usePendingMeta = false;
 	bool mpeNow = false;
 	float trimNow = 0.0f;
@@ -1007,6 +987,7 @@ void SynthProcessor::getStateInformation(juce::MemoryBlock& destData) {
 	float revLpf = 1.0f;
 	{
 		std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
+		archiveCopy = cachedAssetArchive_;
 		patchNameCopy = cachedPatchName_;
 		baseXmlCopy = cachedPatchXml_;
 		usePendingMeta = (pendingPreset_.load(std::memory_order_acquire) != nullptr
@@ -1083,6 +1064,17 @@ void SynthProcessor::getStateInformation(juce::MemoryBlock& destData) {
 	ss << body << "\n</delugeVstState>\n";
 
 	const std::string full = ss.str();
+	if (archiveCopy && !archiveCopy->assets.empty()) {
+		std::string envErr;
+		const std::vector<uint8_t> framed = serializeStateEnvelope(full, archiveCopy->assets, &envErr);
+		if (framed.empty()) {
+			std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
+			lastErrorText_ = envErr.empty() ? "Failed to serialize DVST v2 state envelope." : envErr;
+			return;
+		}
+		destData.replaceAll(framed.data(), framed.size());
+		return;
+	}
 	destData.replaceAll(full.data(), full.size());
 }
 
@@ -1090,8 +1082,22 @@ void SynthProcessor::setStateInformation(const void* data, int sizeInBytes) {
 	if (data == nullptr || sizeInBytes <= 0) {
 		return;
 	}
-	const std::string_view xml(static_cast<const char*>(data), static_cast<std::size_t>(sizeInBytes));
-	(void)loadDelugeXmlPreset(xml);
+	const std::span<const uint8_t> rawBytes(static_cast<const uint8_t*>(data),
+	                                        static_cast<std::size_t>(sizeInBytes));
+	ParsedStateEnvelope env;
+	std::string envErr;
+	if (!parseStateEnvelope(rawBytes, env, &envErr, false)) {
+		std::lock_guard<std::mutex> lock(stateSnapshotMutex_);
+		lastErrorText_ = envErr.empty() ? "Malformed DVST state envelope." : envErr;
+		return;
+	}
+	std::shared_ptr<const EmbeddedAssetArchive> archive;
+	if (!env.assets.empty()) {
+		auto mutableArchive = std::make_shared<EmbeddedAssetArchive>();
+		mutableArchive->assets = std::move(env.assets);
+		archive = std::move(mutableArchive);
+	}
+	(void)loadDelugeState(env.xml, std::move(archive));
 }
 
 std::string SynthProcessor::getPatchName() const {

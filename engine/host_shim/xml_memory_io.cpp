@@ -1,4 +1,5 @@
 #include "host_shim/xml_memory_io.h"
+#include "host_shim/embedded_audio_bank.h"
 #include "host_shim/model/song/song.h"
 #include "host_shim/model_stack_storage.h"
 #include "host_shim/vst_sound.h"
@@ -1034,7 +1035,9 @@ Error MemoryXMLDeserializer::openRootTag(char const* firstTagName, char const* a
 // ============================================================================
 
 XmlLoadResult loadSoundPatchFromXml(std::string_view xml, EngineContext& ctx, Song& song, VstSound& sound,
-                                    ParamManagerForTimeline& paramManager, bool ignoreIncorrectFirmware) {
+                                    ParamManagerForTimeline& paramManager, bool ignoreIncorrectFirmware,
+                                    const EmbeddedAssetArchive* embeddedAssets,
+                                    EmbeddedAudioBank* outAudioBank) {
 	XmlLoadResult result;
 	if (xml.empty()) {
 		result.error = Error::FILE_CORRUPTED;
@@ -1116,6 +1119,57 @@ XmlLoadResult loadSoundPatchFromXml(std::string_view xml, EngineContext& ctx, So
 	if (!paramManager.ensureExpressionParamSetExists()) {
 		result.error = Error::INSUFFICIENT_RAM;
 		return result;
+	}
+
+	// Attach embedded wavetables & samples strictly BEFORE PatchCableSet::setupPatching() so patch cables
+	// targeting sample/wavetable-dependent parameters (pitch, waveIndex, etc.) evaluate against live audio files.
+	if (sound.synthMode != SynthMode::FM && embeddedAssets != nullptr && outAudioBank != nullptr) {
+		for (int32_t s = 0; s < kNumSources; ++s) {
+			Source& source = sound.sources[s];
+			const OscType oscType = source.oscType;
+			if (oscType != OscType::SAMPLE && oscType != OscType::WAVETABLE) {
+				continue;
+			}
+			const int32_t numRanges = source.ranges.getNumElements();
+			bool hasAttachedSample = false;
+			for (int32_t r = 0; r < numRanges; ++r) {
+				auto* range = source.ranges.getElement(r);
+				if (range == nullptr) {
+					continue;
+				}
+				auto* holder = range->getAudioFileHolder();
+				if (holder == nullptr || holder->filePath.isEmpty()) {
+					continue;
+				}
+				std::string warn;
+				if (oscType == OscType::WAVETABLE) {
+					if (WaveTable* wt = outAudioBank->getOrDecodeWaveTable(holder->filePath.get(), *embeddedAssets, &warn)) {
+						holder->setAudioFile(wt, false, false, CLUSTER_DONT_LOAD);
+					}
+				}
+				else {
+					if (Sample* sample = outAudioBank->getOrDecodeSample(holder->filePath.get(), *embeddedAssets, &warn)) {
+						holder->setAudioFile(sample, source.sampleControls.reversed, false, CLUSTER_DONT_LOAD);
+						if (holder->audioFileType == AudioFileType::SAMPLE) {
+							static_cast<SampleHolderForVoice*>(holder)->onSampleAttached(
+							    source.sampleControls.reversed, result.firmwareVersion);
+						}
+						hasAttachedSample = true;
+					}
+				}
+				if (!warn.empty()) {
+					result.warnings.push_back(std::move(warn));
+				}
+			}
+			if (oscType == OscType::SAMPLE && hasAttachedSample
+			    && (source.repeatMode == SampleRepeatMode::STRETCH
+			        || source.sampleControls.pitchAndSpeedAreIndependent
+			        || source.timeStretchAmount != 0)) {
+				result.warnings.emplace_back(
+				    "Time-stretch / STRETCH mode on osc" + std::to_string(s + 1)
+				    + " falls back to pitched sample playback in DelugeSynth.");
+			}
+		}
 	}
 
 	ModelStackStorage msThreeStorage;

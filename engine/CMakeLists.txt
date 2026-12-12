@@ -12,11 +12,18 @@ add_library(deluge_core STATIC
     host_shim/bootstrap_placeholder.cpp
     host_shim/clip_timeline_shim.cpp
     host_shim/d_string.cpp
+    host_shim/embedded_audio_bank.cpp
     host_shim/engine_context.cpp
     host_shim/memory_allocator_shim.cpp
     host_shim/memory_shim.cpp
+    host_shim/model/voice/voice_sample.cpp
+    host_shim/model/voice/voice_sample_playback_guide.cpp
+    host_shim/sample_metadata_shim.cpp
     host_shim/serializer_base.cpp
+    host_shim/storage/audio/audio_memory_decoder.cpp
+    host_shim/storage/wave_table/wave_table.cpp
     host_shim/vst_sound.cpp
+    host_shim/vst_state_envelope.cpp
     host_shim/xml_memory_io.cpp
 )
 

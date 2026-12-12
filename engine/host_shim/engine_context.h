@@ -20,11 +20,13 @@
 
 class Sound;
 class Voice;
+class VoiceSample;
 
 namespace deluge::vst {
 
 inline constexpr std::size_t kMaxVoicesPerInstance = 32;
 inline constexpr std::size_t kMaxDxVoicesPerInstance = 64;
+inline constexpr std::size_t kMaxVoiceSamplesPerInstance = kMaxVoicesPerInstance * kNumSources * kMaxNumVoicesUnison;
 
 struct TransportState {
 	double sampleRate{44100.0};
@@ -66,6 +68,7 @@ public:
 	alignas(64) std::array<StereoSample, SSI_TX_BUFFER_NUM_SAMPLES> renderingMemory{};
 	alignas(64) std::array<int32_t, 2 * SSI_TX_BUFFER_NUM_SAMPLES> reverbMemory{};
 	alignas(64) int32_t spareRenderingBuffer[4][SSI_TX_BUFFER_NUM_SAMPLES + 4]{};
+	alignas(64) int32_t stereoSampleTempBuffer[2 * (SSI_TX_BUFFER_NUM_SAMPLES + 4)]{};
 	alignas(64) int32_t oscSyncRenderingBuffer[SSI_TX_BUFFER_NUM_SAMPLES + 4]{};
 	alignas(64) q31_t soundMemory[(SSI_TX_BUFFER_NUM_SAMPLES + 4) * 2]{};
 	alignas(64) int32_t dxUniBuf[DX_MAX_N]{};
@@ -96,6 +99,7 @@ public:
 	// --- Per-instance Voice Pools ---
 	FixedObjectPool<Voice> voicePool;
 	FixedObjectPool<DxVoice> dxVoicePool;
+	FixedObjectPool<VoiceSample> voiceSamplePool;
 
 	// --- Transport & Song context ---
 	TransportState transport{};

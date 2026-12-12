@@ -1,5 +1,11 @@
 add_executable(deluge_vst3_smoke_host
     main.cpp
+    ../../engine/host_shim/vst_state_envelope.cpp
+)
+
+target_include_directories(deluge_vst3_smoke_host
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/engine
 )
 
 target_compile_definitions(deluge_vst3_smoke_host

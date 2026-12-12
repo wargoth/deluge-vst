@@ -103,6 +103,23 @@ target_link_libraries(deluge_fx_ws5_tests
         deluge_build_options
 )
 
+add_executable(deluge_core_ws6_embedded_audio_tests
+    unit/audio_embedded_dsp_test.cpp
+    rt_safety/rt_global_new_trap.cpp
+)
+
+target_compile_definitions(deluge_core_ws6_embedded_audio_tests
+    PRIVATE
+        DELUGE_VST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+)
+
+target_link_libraries(deluge_core_ws6_embedded_audio_tests
+    PRIVATE
+        deluge_core
+        Catch2::Catch2WithMain
+        deluge_build_options
+)
+
 add_subdirectory(vst3_smoke_host)
 
 if(DELUGE_VST_ENABLE_TSAN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -140,6 +157,9 @@ if(DELUGE_VST_ENABLE_TSAN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME FxProcessingTest
         COMMAND ${_tsan_launcher} $<TARGET_FILE:deluge_fx_ws5_tests> "FxProcessingTest*"
     )
+    add_test(NAME EmbeddedAudioDspTest
+        COMMAND ${_tsan_launcher} $<TARGET_FILE:deluge_core_ws6_embedded_audio_tests> "EmbeddedAudioDspTest*"
+    )
 else()
     if(WIN32)
         set(_deluge_catch_discovery_mode PRE_TEST)
@@ -152,4 +172,5 @@ else()
     catch_discover_tests(deluge_core_ws3_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
     catch_discover_tests(deluge_synth_ws4_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
     catch_discover_tests(deluge_fx_ws5_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
+    catch_discover_tests(deluge_core_ws6_embedded_audio_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
 endif()

@@ -2,6 +2,8 @@
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "host_shim/vst_state_envelope.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,6 +13,7 @@
 #include <iostream>
 #include <memory>
 #include <numbers>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -51,7 +54,7 @@ juce::MemoryBlock readFileBytes(const std::filesystem::path& p) {
 	return block;
 }
 
-std::string extractVstPresetCompXml(const juce::MemoryBlock& presetBytes) {
+std::vector<uint8_t> extractVstPresetCompBytes(const juce::MemoryBlock& presetBytes) {
 	constexpr std::size_t kHeaderSize = 48;
 	check(presetBytes.getSize() >= kHeaderSize + 12, "vstpreset too small");
 	const auto* data = static_cast<const std::uint8_t*>(presetBytes.getData());
@@ -93,23 +96,61 @@ std::string extractVstPresetCompXml(const juce::MemoryBlock& presetBytes) {
 			check(chunkOff >= static_cast<std::int64_t>(kHeaderSize) && chunkSize >= 0 &&
 			          chunkOff <= listOffset && chunkSize <= listOffset - chunkOff,
 			      "vstpreset Comp chunk bounds invalid");
-			return std::string(reinterpret_cast<const char*>(data + chunkOff),
-			                   static_cast<std::size_t>(chunkSize));
+			return std::vector<uint8_t>(data + chunkOff, data + chunkOff + chunkSize);
 		}
 	}
 	fail("vstpreset missing Comp chunk");
 }
 
-std::string decodeRoundTripStateXml(const juce::MemoryBlock& hostState) {
+std::string extractVstPresetCompXml(const juce::MemoryBlock& presetBytes) {
+	const auto compBytes = extractVstPresetCompBytes(presetBytes);
+	return std::string(reinterpret_cast<const char*>(compBytes.data()), compBytes.size());
+}
+
+std::vector<uint8_t> decodeRoundTripStateBytes(const juce::MemoryBlock& hostState) {
 	if (auto head = juce::AudioProcessor::getXmlFromBinary(hostState.getData(), static_cast<int>(hostState.getSize()))) {
 		if (auto* compEl = head->getChildByName("IComponent")) {
 			juce::MemoryBlock compBytes;
 			if (compBytes.fromBase64Encoding(compEl->getAllSubText())) {
-				return std::string(static_cast<const char*>(compBytes.getData()), compBytes.getSize());
+				const auto* ptr = static_cast<const uint8_t*>(compBytes.getData());
+				return std::vector<uint8_t>(ptr, ptr + compBytes.getSize());
 			}
 		}
 	}
-	return std::string(static_cast<const char*>(hostState.getData()), hostState.getSize());
+	const auto* ptr = static_cast<const uint8_t*>(hostState.getData());
+	return std::vector<uint8_t>(ptr, ptr + hostState.getSize());
+}
+
+std::string decodeRoundTripStateXml(const juce::MemoryBlock& hostState) {
+	const auto bytes = decodeRoundTripStateBytes(hostState);
+	return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}
+
+deluge::vst::ParsedStateEnvelope parseHostStateEnvelopeOrFail(std::span<const uint8_t> bytes,
+                                                              const std::string& context) {
+	deluge::vst::ParsedStateEnvelope env;
+	std::string err;
+	check(deluge::vst::parseStateEnvelope(bytes, env, &err, /*allowTrailingJuceFooter=*/true),
+	      context + ": invalid state envelope: " + err);
+	return env;
+}
+
+void assertEmbeddedAssetsMatch(const deluge::vst::ParsedStateEnvelope& expected,
+                               const deluge::vst::ParsedStateEnvelope& actual,
+                               const std::string& context) {
+	check(actual.assets.size() == expected.assets.size(),
+	      context + ": embedded asset count mismatch (expected " + std::to_string(expected.assets.size()) +
+	          ", got " + std::to_string(actual.assets.size()) + ")");
+	for (std::size_t i = 0; i < expected.assets.size(); ++i) {
+		check(actual.assets[i].key == expected.assets[i].key,
+		      context + ": embedded asset key mismatch at index " + std::to_string(i));
+		check(actual.assets[i].kind == expected.assets[i].kind,
+		      context + ": embedded asset kind mismatch at index " + std::to_string(i));
+		check(actual.assets[i].encoding == expected.assets[i].encoding,
+		      context + ": embedded asset encoding mismatch at index " + std::to_string(i));
+		check(actual.assets[i].data == expected.assets[i].data,
+		      context + ": embedded asset payload bytes mismatch for key '" + expected.assets[i].key + "'");
+	}
 }
 
 std::string parsePatchNameFromStateXml(std::string_view stateBytes) {
@@ -141,7 +182,12 @@ bool stateXmlUsesSampleOrWavetableOsc(std::string_view stateXml) {
 	}
 	for (const char* oscTag : {"osc1", "osc2"}) {
 		if (auto* oscEl = soundEl->getChildByName(oscTag)) {
-			const auto type = oscEl->getStringAttribute("type").toLowerCase();
+			auto type = oscEl->getStringAttribute("type").toLowerCase();
+			if (type.isEmpty()) {
+				if (auto* typeEl = oscEl->getChildByName("type")) {
+					type = typeEl->getAllSubText().trim().toLowerCase();
+				}
+			}
 			if (type == "sample" || type == "wavetable") {
 				return true;
 			}
@@ -749,9 +795,11 @@ void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 
 	for (const auto& presetPath : presetPaths) {
 		const juce::MemoryBlock presetBytes = readFileBytes(presetPath);
-		const std::string inputCompXml = extractVstPresetCompXml(presetBytes);
-		const std::string expectedPatchName = parsePatchNameFromStateXml(inputCompXml);
-		const bool isSampleOsc = stateXmlUsesSampleOrWavetableOsc(inputCompXml);
+		const std::vector<uint8_t> inputCompBytes = extractVstPresetCompBytes(presetBytes);
+		const deluge::vst::ParsedStateEnvelope inputEnv =
+		    parseHostStateEnvelopeOrFail(inputCompBytes, "Input Comp " + presetPath.string());
+		const std::string expectedPatchName = parsePatchNameFromStateXml(inputEnv.xml);
+		const bool isSampleOsc = stateXmlUsesSampleOrWavetableOsc(inputEnv.xml);
 
 		auto inst = loadVst3Bundle(fmtMgr, synthPath, kSampleRate, kBlockSize);
 		check(inst->getTotalNumOutputChannels() >= 2, "DelugeSynth must expose >= 2 output channels");
@@ -763,8 +811,11 @@ void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 
 		juce::MemoryBlock roundTripState;
 		inst->getStateInformation(roundTripState);
-		const std::string roundTripXml = decodeRoundTripStateXml(roundTripState);
-		const std::string roundTripPatchName = parsePatchNameFromStateXml(roundTripXml);
+		const std::vector<uint8_t> roundTripBytes = decodeRoundTripStateBytes(roundTripState);
+		const deluge::vst::ParsedStateEnvelope roundTripEnv =
+		    parseHostStateEnvelopeOrFail(roundTripBytes, "Round-trip state " + presetPath.string());
+		assertEmbeddedAssetsMatch(inputEnv, roundTripEnv, "Round-trip " + presetPath.string());
+		const std::string roundTripPatchName = parsePatchNameFromStateXml(roundTripEnv.xml);
 		check(!roundTripPatchName.empty(),
 		      "Missing <delugeVstState patchName> in round-trip state for " + presetPath.string());
 		check(roundTripPatchName != "Init Default Synth",
@@ -775,61 +826,72 @@ void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 			          "', got '" + roundTripPatchName + "'");
 		}
 
-		HostPlayHead playHead;
-		playHead.setTransport(120.0, true, 0.0);
-		inst->setPlayHead(&playHead);
-		inst->prepareToPlay(kSampleRate, kBlockSize);
-		pumpMessageLoop(30);
+		auto renderPresetMidi60 = [&](juce::AudioPluginInstance& plugin, double& outRms, double& outPeak) {
+			HostPlayHead playHead;
+			playHead.setTransport(120.0, true, 0.0);
+			plugin.setPlayHead(&playHead);
+			plugin.prepareToPlay(kSampleRate, kBlockSize);
+			pumpMessageLoop(30);
 
-		juce::AudioBuffer<float> buf(2, kBlockSize);
-		const int noteOffFrame = static_cast<int>(kSampleRate * 0.25);
-		bool sentNoteOn = false;
-		bool sentNoteOff = false;
-		double sumSq = 0.0;
+			juce::AudioBuffer<float> buf(2, kBlockSize);
+			const int noteOffFrame = static_cast<int>(kSampleRate * 0.25);
+			bool sentNoteOn = false;
+			bool sentNoteOff = false;
+			double sumSq = 0.0;
+			double peakLocal = 0.0;
+			int pos = 0;
+
+			while (pos < kTotalFrames) {
+				const int n = std::min(kBlockSize, kTotalFrames - pos);
+				buf.setSize(2, n, false, false, true);
+				buf.clear();
+
+				juce::MidiBuffer midi;
+				if (!sentNoteOn) {
+					midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+					sentNoteOn = true;
+				}
+				if (!sentNoteOff && pos >= noteOffFrame) {
+					midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+					sentNoteOff = true;
+				}
+
+				plugin.processBlock(buf, midi);
+				playHead.advanceSamples(n, kSampleRate);
+
+				const float* l = buf.getReadPointer(0);
+				const float* r = buf.getReadPointer(1);
+				for (int i = 0; i < n; ++i) {
+					check(std::isfinite(l[i]) && std::isfinite(r[i]),
+					      "Non-finite audio sample for " + presetPath.string());
+					check(std::abs(l[i]) <= 4.0f && std::abs(r[i]) <= 4.0f,
+					      "Out-of-range audio sample (> 4.0) for " + presetPath.string());
+					const double dl = static_cast<double>(l[i]);
+					const double dr = static_cast<double>(r[i]);
+					sumSq += 0.5 * (dl * dl + dr * dr);
+					peakLocal = std::max(peakLocal, std::max(std::abs(dl), std::abs(dr)));
+				}
+				pos += n;
+			}
+
+			plugin.releaseResources();
+			plugin.setPlayHead(nullptr);
+			pumpMessageLoop(20);
+			outRms = std::sqrt(sumSq / static_cast<double>(kTotalFrames));
+			outPeak = peakLocal;
+		};
+
+		double rms = 0.0;
 		double peak = 0.0;
-		int pos = 0;
-
-		while (pos < kTotalFrames) {
-			const int n = std::min(kBlockSize, kTotalFrames - pos);
-			buf.setSize(2, n, false, false, true);
-			buf.clear();
-
-			juce::MidiBuffer midi;
-			if (!sentNoteOn) {
-				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
-				sentNoteOn = true;
-			}
-			if (!sentNoteOff && pos >= noteOffFrame) {
-				midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
-				sentNoteOff = true;
-			}
-
-			inst->processBlock(buf, midi);
-			playHead.advanceSamples(n, kSampleRate);
-
-			const float* l = buf.getReadPointer(0);
-			const float* r = buf.getReadPointer(1);
-			for (int i = 0; i < n; ++i) {
-				check(std::isfinite(l[i]) && std::isfinite(r[i]),
-				      "Non-finite audio sample for " + presetPath.string());
-				check(std::abs(l[i]) <= 4.0f && std::abs(r[i]) <= 4.0f,
-				      "Out-of-range audio sample (> 4.0) for " + presetPath.string());
-				const double dl = static_cast<double>(l[i]);
-				const double dr = static_cast<double>(r[i]);
-				sumSq += 0.5 * (dl * dl + dr * dr);
-				peak = std::max(peak, std::max(std::abs(dl), std::abs(dr)));
-			}
-			pos += n;
-		}
-
-		inst->releaseResources();
-		inst->setPlayHead(nullptr);
-		pumpMessageLoop(20);
+		renderPresetMidi60(*inst, rms, peak);
 
 		juce::MemoryBlock postRenderState;
 		inst->getStateInformation(postRenderState);
-		const std::string postRenderXml = decodeRoundTripStateXml(postRenderState);
-		const std::string postRenderPatchName = parsePatchNameFromStateXml(postRenderXml);
+		const std::vector<uint8_t> postRenderBytes = decodeRoundTripStateBytes(postRenderState);
+		const deluge::vst::ParsedStateEnvelope postRenderEnv =
+		    parseHostStateEnvelopeOrFail(postRenderBytes, "Post-render state " + presetPath.string());
+		assertEmbeddedAssetsMatch(inputEnv, postRenderEnv, "Post-render " + presetPath.string());
+		const std::string postRenderPatchName = parsePatchNameFromStateXml(postRenderEnv.xml);
 		check(!postRenderPatchName.empty() && postRenderPatchName != "Init Default Synth",
 		      "Post-render getStateInformation lost patchName for " + presetPath.string());
 		if (!expectedPatchName.empty()) {
@@ -838,16 +900,30 @@ void runVerifyVstPresetTests(juce::AudioPluginFormatManager& fmtMgr,
 			          expectedPatchName + "', got '" + postRenderPatchName + "'");
 		}
 
-		const double rms = std::sqrt(sumSq / static_cast<double>(kTotalFrames));
-		if (!allowSilent && !isSampleOsc) {
+		// When embedded assets are present, also instantiate a second fresh VST3 instance from roundTripState
+		// and confirm it decodes and renders non-silent audio end-to-end through JUCE's VST3 wrapper.
+		if (!inputEnv.assets.empty()) {
+			auto inst2 = loadVst3Bundle(fmtMgr, synthPath, kSampleRate, kBlockSize);
+			inst2->setStateInformation(roundTripState.getData(), static_cast<int>(roundTripState.getSize()));
+			pumpMessageLoop(30);
+			double rms2 = 0.0;
+			double peak2 = 0.0;
+			renderPresetMidi60(*inst2, rms2, peak2);
+			check(rms2 > 1e-4,
+			      "Fresh-instance roundTripState reload rendered silent audio (rms2=" + std::to_string(rms2) +
+			          ") for " + presetPath.string());
+			check(peak2 <= 4.0, "Out-of-range audio sample (> 4.0) on roundTripState reload");
+		}
+
+		if (!allowSilent && (!isSampleOsc || !inputEnv.assets.empty())) {
 			check(rms > 1e-4,
-			      "Silent audio output (rms=" + std::to_string(rms) + ") for non-sample preset " +
+			      "Silent audio output (rms=" + std::to_string(rms) + ") for preset " +
 			          presetPath.string() + " (patchName=" + roundTripPatchName + ")");
 		}
 
 		std::cout << "PRESET_OK file=\"" << presetPath.filename().string() << "\" patchName=\""
 		          << roundTripPatchName << "\" sampleOsc=" << (isSampleOsc ? 1 : 0) << " rms=" << rms
-		          << " peak=" << peak << '\n';
+		          << " peak=" << peak << " embeddedAssets=" << inputEnv.assets.size() << '\n';
 	}
 }
 

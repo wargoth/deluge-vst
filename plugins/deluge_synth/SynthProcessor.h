@@ -3,6 +3,7 @@
 #include "common/block_resampler.h"
 #include "common/param_bridge.h"
 #include "common/transport_sync.h"
+#include "host_shim/embedded_audio_bank.h"
 #include "host_shim/engine_context.h"
 #include "host_shim/model/song/song.h"
 #include "host_shim/vst_sound.h"
@@ -25,8 +26,10 @@ namespace deluge::vst {
 struct ParsedPatchState {
 	std::unique_ptr<EngineContext> scratchCtx;
 	std::unique_ptr<Song> scratchSong;
+	std::unique_ptr<EmbeddedAudioBank> audioBank; // MUST be declared BEFORE sound so sound destructs first
 	std::unique_ptr<VstSound> sound;
 	ParamManagerForTimeline paramManager;
+	std::shared_ptr<const EmbeddedAssetArchive> assetArchive; // Off-thread only (never touched by RT thread)
 	std::string sourceXml;
 	std::string patchName{"Init Patch"};
 	std::string firmwareVersionText{"c1.3.0"};
@@ -79,6 +82,8 @@ public:
 	/// Loads a raw Deluge `<sound>`/`<synth>` XML (or `<delugeVstState>` wrapper) off-thread and schedules
 	/// lock-free swap onto the audio thread. Returns Error::NONE on valid XML.
 	Error loadDelugeXmlPreset(std::string_view xml, std::string_view patchName = {});
+	Error loadDelugeState(std::string_view xml, std::shared_ptr<const EmbeddedAssetArchive> assetArchive,
+	                      std::string_view patchName = {});
 	void resetToInitPatch();
 	std::string exportDelugeXmlPreset();
 
@@ -121,7 +126,9 @@ private:
 	void initializeDefaultPatchOnAudioState();
 	void updateTailLengthEstimate() noexcept;
 
-	static std::unique_ptr<ParsedPatchState> parseXmlToSnapshot(std::string_view xml, std::string_view patchName);
+	static std::unique_ptr<ParsedPatchState> parseXmlToSnapshot(
+	    std::string_view xml, std::string_view patchName,
+	    std::shared_ptr<const EmbeddedAssetArchive> assetArchive = nullptr);
 
 	juce::AudioProcessorValueTreeState apvts_;
 	SynthParamBridge paramBridge_;
@@ -130,6 +137,7 @@ private:
 	// Live engine state (solely mutated on audio thread once prepared)
 	std::unique_ptr<EngineContext> ctx_;
 	std::unique_ptr<Song> song_;
+	std::unique_ptr<EmbeddedAudioBank> liveAudioBank_; // MUST be declared BEFORE sound_ so sound_ destructs first
 	std::unique_ptr<VstSound> sound_;
 	ParamManagerForTimeline paramManager_;
 
@@ -152,6 +160,7 @@ private:
 	std::atomic<ParsedPatchState*> retiredHead_{nullptr};
 	std::mutex nonRtStateMutex_;
 	std::mutex stateSnapshotMutex_;
+	std::shared_ptr<const EmbeddedAssetArchive> cachedAssetArchive_;
 	std::string cachedPatchXml_;
 	std::string cachedPatchName_{"Init Patch"};
 	std::string cachedFirmwareBadge_{"c1.3.0"};
