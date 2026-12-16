@@ -106,7 +106,7 @@ private:
 
 	// Stage 3: Lo-Fi Crush
 	ui::MiniFxCurveDisplay lofiCurve_{ui::MiniFxCurveDisplay::Kind::LofiCrush};
-	ui::DelugeKnob srrKnob_{"SAMPLE RATE"};
+	ui::DelugeKnob srrKnob_{"SRR"};
 	ui::DelugeKnob bitcrushKnob_{"BITCRUSH"};
 
 	// Stage 4: Mod FX / Grain

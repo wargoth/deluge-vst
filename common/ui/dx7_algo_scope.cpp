@@ -113,17 +113,21 @@ Dx7AlgoScope::AlgorithmLayout Dx7AlgoScope::computeAlgorithmLayout(int algoIndex
 	}
 
 	// Compute topological depth (row from bottom: carriers at row 0, modulators above).
+	// Iterate in reverse topological order (5 down to 0 -> OP1 down to OP6) and repeat
+	// until convergence because feedback/cross-bus edges can reference higher-indexed ops.
 	std::array<int, 6> depthFromCarrier{};
-	for (int i = 5; i >= 0; --i) {
-		if (isCarrier[static_cast<std::size_t>(i)]) {
-			depthFromCarrier[static_cast<std::size_t>(i)] = 0;
-		}
-		else {
-			int best = 1;
-			for (int dst : children[static_cast<std::size_t>(i)]) {
-				best = std::max(best, depthFromCarrier[static_cast<std::size_t>(dst)] + 1);
+	for (int pass = 0; pass < 6; ++pass) {
+		for (int i = 5; i >= 0; --i) {
+			if (isCarrier[static_cast<std::size_t>(i)]) {
+				depthFromCarrier[static_cast<std::size_t>(i)] = 0;
 			}
-			depthFromCarrier[static_cast<std::size_t>(i)] = best;
+			else {
+				int best = 1;
+				for (int dst : children[static_cast<std::size_t>(i)]) {
+					best = std::max(best, depthFromCarrier[static_cast<std::size_t>(dst)] + 1);
+				}
+				depthFromCarrier[static_cast<std::size_t>(i)] = best;
+			}
 		}
 	}
 
@@ -150,14 +154,14 @@ Dx7AlgoScope::AlgorithmLayout Dx7AlgoScope::computeAlgorithmLayout(int algoIndex
 	const float availH = std::max(24.0f, inner.getHeight());
 
 	const float gapX = std::max(3.0f, std::min(10.0f, availW * 0.03f));
-	const float gapY = std::max(3.0f, std::min(8.0f, availH * 0.05f));
+	const float gapY = std::max(2.0f, std::min(6.0f, availH * 0.04f));
 
 	const float boxW = std::clamp((availW - gapX * static_cast<float>(std::max(1, maxCols - 1)))
 	                                  / static_cast<float>(maxCols),
-	                              14.0f, 34.0f);
+	                              14.0f, 32.0f);
 	const float boxH = std::clamp((availH - gapY * static_cast<float>(std::max(1, numRows - 1)))
 	                                  / static_cast<float>(numRows),
-	                              10.0f, 20.0f);
+	                              8.0f, 18.0f);
 
 	const float totalH = static_cast<float>(numRows) * boxH + static_cast<float>(numRows - 1) * gapY;
 	const float startY = inner.getY() + std::max(0.0f, (availH - totalH) * 0.5f);
@@ -264,7 +268,9 @@ void Dx7AlgoScope::paint(juce::Graphics& g) {
 	for (const auto& edge : layout.edges) {
 		const auto& fromBox = layout.ops[static_cast<std::size_t>(edge.fromOp - 1)].rect;
 		const auto& toBox = layout.ops[static_cast<std::size_t>(edge.toOp - 1)].rect;
-		g.drawLine(fromBox.getCentreX(), fromBox.getBottom(), toBox.getCentreX(), toBox.getY(), 1.3f);
+		if (!fromBox.isEmpty() && !toBox.isEmpty()) {
+			g.drawLine(fromBox.getCentreX(), fromBox.getBottom(), toBox.getCentreX(), toBox.getY(), 1.3f);
+		}
 	}
 
 	// Feedback routing: self-loop on single operator or multi-op loop from FB_OUT back to FB_IN
@@ -287,7 +293,7 @@ void Dx7AlgoScope::paint(juce::Graphics& g) {
 				}
 			}
 		}
-		if (fbOutBox != nullptr && fbInBox != nullptr) {
+		if (fbOutBox != nullptr && fbInBox != nullptr && !fbOutBox->rect.isEmpty() && !fbInBox->rect.isEmpty()) {
 			const bool fbEnabled = isOpEnabled(fbOutBox->opNumber) && isOpEnabled(fbInBox->opNumber);
 			g.setColour(Theme::colour(Theme::kPadMagenta).withAlpha(fbEnabled ? 0.9f : 0.35f));
 			juce::Path fbArc;
@@ -313,6 +319,9 @@ void Dx7AlgoScope::paint(juce::Graphics& g) {
 
 	// Operator boxes
 	for (const auto& box : layout.ops) {
+		if (box.rect.isEmpty()) {
+			continue;
+		}
 		const bool enabled = isOpEnabled(box.opNumber);
 		const juce::Colour stroke = !enabled ? Theme::colour(Theme::kTextMuted).withAlpha(0.45f)
 		                                     : (box.isCarrier ? Theme::colour(Theme::kPadCyan)
@@ -326,7 +335,7 @@ void Dx7AlgoScope::paint(juce::Graphics& g) {
 		g.drawRoundedRectangle(box.rect, 2.5f, 1.2f);
 
 		g.setColour(enabled ? Theme::colour(Theme::kTextPrimary) : Theme::colour(Theme::kTextMuted));
-		g.setFont(Theme::makeFont(8.5f, true, true));
+		g.setFont(Theme::makeFont(std::clamp(box.rect.getHeight() * 0.72f, 7.0f, 9.0f), true, true));
 		g.drawText(juce::String(box.opNumber), box.rect, juce::Justification::centred, false);
 	}
 

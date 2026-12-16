@@ -16,6 +16,7 @@ public:
 	void drawComboBox(juce::Graphics& g, int width, int height, bool isButtonDown, int buttonX, int buttonY,
 	                  int buttonW, int buttonH, juce::ComboBox& box) override;
 	juce::Font getComboBoxFont(juce::ComboBox& box) override;
+	void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
 
 	void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
 	void drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
@@ -30,9 +31,13 @@ public:
 	                          bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
 	juce::Font getTextButtonFont(juce::TextButton& button, int buttonHeight) override;
 
+	int getTabButtonOverlap(int tabDepth) override;
 	int getTabButtonBestWidth(juce::TabBarButton& button, int tabDepth) override;
 	void drawTabButton(juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown) override;
+	void drawTabbedButtonBarBackground(juce::TabbedButtonBar& bar, juce::Graphics& g) override;
 	void drawTabAreaBehindFrontButton(juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h) override;
+
+	juce::Label* createSliderTextBox(juce::Slider& slider) override;
 };
 
 } // namespace deluge::vst

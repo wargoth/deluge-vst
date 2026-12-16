@@ -103,6 +103,8 @@ TEST_CASE("UiWidgetsTest: DelugeTheme PatchSource colors and pure-2D widget pixe
 		setParamNorm(proc, "lpf_freq", 1.0f);
 		const auto img100 = renderToImage(knob);
 		REQUIRE(countDifferingPixels(img0, img100) > 40);
+		REQUIRE(knob.slider().getTextFromValue(0.652) == "0.65");
+		REQUIRE(knob.slider().getTextFromValue(-0.001) == "0.00");
 
 		knob.setModSlots({
 		    {PatchSource::ENVELOPE_1, 0.45f, true, true},
@@ -225,7 +227,21 @@ TEST_CASE("UiWidgetsTest: DelugeTheme PatchSource colors and pure-2D widget pixe
 		const auto tab0 = renderToImage(tabs, 240, 120);
 		tabs.setCurrentTabIndex(1);
 		const auto tab1 = renderToImage(tabs, 240, 120);
+		tabs.setCurrentTabIndex(0);
+		const auto imgTabBar = renderToImage(tabs, 420, 120);
 		REQUIRE(countDifferingPixels(tab0, tab1) > 40);
+		// Verify inactive tab ("FX") text is not occluded by drawTabAreaBehindFrontButton
+		bool foundInactiveText = false;
+		const juce::Colour textMutedCol = Theme::colour(Theme::kTextMuted);
+		for (int x = 80; x < 160 && !foundInactiveText; ++x) {
+			for (int y = 4; y < 28; ++y) {
+				if (imgTabBar.getPixelAt(x, y) == textMutedCol) {
+					foundInactiveText = true;
+					break;
+				}
+			}
+		}
+		REQUIRE(foundInactiveText);
 		tabs.clearTabs();
 		tabs.setLookAndFeel(nullptr);
 	}

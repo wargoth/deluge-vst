@@ -66,7 +66,7 @@ FxRackView::FxRackView(FxProcessor& processor) : processor_(processor) {
 	subBarTitle_.setColour(juce::Label::textColourId, Theme::colour(Theme::kPadCyan));
 	canvas_.addAndMakeVisible(subBarTitle_);
 
-	subBarHint_.setText("Drag filter/EQ handles or turn knobs • Live stage LEDs reflect DSP activity",
+	subBarHint_.setText("Drag filter/EQ handles or turn knobs  |  Live stage LEDs reflect DSP activity",
 	                      juce::dontSendNotification);
 	subBarHint_.setJustificationType(juce::Justification::centredRight);
 	subBarHint_.setFont(Theme::makeFont(9.0f, false, true));
@@ -366,7 +366,7 @@ void FxRackView::paintRack(juce::Graphics& g, juce::Rectangle<int> bounds) {
 		ui::drawStageLed(g, {box.getX() + 10.0f, box.getY() + 10.0f}, active);
 		g.setColour(Theme::colour(Theme::kTextPrimary));
 		g.setFont(Theme::makeFont(9.5f, true));
-		const float rightPad = (i == 0) ? 78.0f
+		const float rightPad = (i == 0) ? 92.0f
 		                     : (i == 3) ? 84.0f
 		                     : (i == 6) ? 60.0f
 		                     : (i == 7) ? 80.0f
@@ -429,7 +429,7 @@ void FxRackView::layoutRack(juce::Rectangle<int> bounds) {
 	// 1. DUAL FILTER (route in header + lpf/hpf mode row + FilterCurveDisplay + 6 filter knobs in 3x2 grid)
 	{
 		const auto box = stageBoxes_[0].toNearestInt();
-		filterRoute_.combo.setBounds(box.getRight() - 74, box.getY() + 2, 68, 16);
+		filterRoute_.combo.setBounds(box.getRight() - 88, box.getY() + 2, 82, 16);
 		auto r = innerOf(0);
 		auto modeRow = r.removeFromTop(18);
 		const int mw = std::max(50, (modeRow.getWidth() - 4) / 2);
@@ -437,7 +437,7 @@ void FxRackView::layoutRack(juce::Rectangle<int> bounds) {
 		modeRow.removeFromLeft(4);
 		hpfMode_.combo.setBounds(modeRow);
 		r.removeFromTop(3);
-		const int knobH = std::clamp(r.getHeight() * 58 / 100, 96, 130);
+		const int knobH = std::clamp(r.getHeight() * 62 / 100, 108, 134);
 		auto kr = r.removeFromBottom(knobH);
 		r.removeFromBottom(3);
 		filterCurve_.setBounds(r);
@@ -535,7 +535,7 @@ void FxRackView::layoutRack(juce::Rectangle<int> bounds) {
 		const auto box = stageBoxes_[7].toNearestInt();
 		reverbModel_.combo.setBounds(box.getRight() - 76, box.getY() + 2, 70, 16);
 		auto r = innerOf(7);
-		const int knobH = std::clamp(r.getHeight() * 64 / 100, 102, 134);
+		const int knobH = std::clamp(r.getHeight() * 64 / 100, 108, 136);
 		auto kr = r.removeFromBottom(knobH);
 		r.removeFromBottom(3);
 		reverbCurve_.setBounds(r);
@@ -547,7 +547,7 @@ void FxRackView::layoutRack(juce::Rectangle<int> bounds) {
 	// 9. COMPRESSOR (separated card)
 	{
 		auto r = innerOf(8);
-		const int knobH = std::clamp(r.getHeight() * 62 / 100, 102, 134);
+		const int knobH = std::clamp(r.getHeight() * 64 / 100, 108, 136);
 		auto kr = r.removeFromBottom(knobH);
 		r.removeFromBottom(3);
 		compMeter_.setBounds(r);

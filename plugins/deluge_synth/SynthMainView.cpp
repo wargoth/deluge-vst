@@ -630,12 +630,12 @@ void SynthMainView::buildSynthTab() {
 		area.removeFromBottom(6);
 		auto upperRow = area;
 
-		// 4 columns in upperRow: OSC1 (25%), OSC2 (26%), FILTER (28%), VOICE OUT (21%)
+		// 4 columns in upperRow: OSC1 (25%), OSC2 (26%), FILTER (27.5%), VOICE OUT (21.5%)
 		const int uw = upperRow.getWidth();
 		const int gap = 6;
-		const int w1 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.255f);
-		const int w2 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.265f);
-		const int w3 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.285f);
+		const int w1 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.250f);
+		const int w2 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.260f);
+		const int w3 = static_cast<int>(static_cast<float>(uw - gap * 3) * 0.275f);
 		auto c1 = upperRow.removeFromLeft(w1);
 		upperRow.removeFromLeft(gap);
 		auto c2 = upperRow.removeFromLeft(w2);
@@ -657,7 +657,9 @@ void SynthMainView::buildSynthTab() {
 			osc1HeaderLabel_.setBounds(hdr);
 			r.removeFromTop(4);
 
-			const int scopeH = std::clamp(r.getHeight() / 4, 52, 86);
+			const int scopeH = osc1Dx7Scope_.isVisible()
+			                       ? std::clamp(r.getHeight() * 34 / 100, 74, 114)
+			                       : std::clamp(r.getHeight() / 4, 52, 86);
 			auto scopeRect = r.removeFromTop(scopeH);
 			osc1WaveDisplay_.setBounds(scopeRect);
 			osc1Dx7Scope_.setBounds(scopeRect);
@@ -684,7 +686,9 @@ void SynthMainView::buildSynthTab() {
 			osc2HeaderLabel_.setBounds(hdr);
 			r.removeFromTop(4);
 
-			const int scopeH = std::clamp(r.getHeight() / 4, 52, 86);
+			const int scopeH = osc2Dx7Scope_.isVisible()
+			                       ? std::clamp(r.getHeight() * 34 / 100, 74, 114)
+			                       : std::clamp(r.getHeight() / 4, 52, 86);
 			auto scopeRect = r.removeFromTop(scopeH);
 			osc2WaveDisplay_.setBounds(scopeRect);
 			osc2Dx7Scope_.setBounds(scopeRect);
@@ -708,12 +712,15 @@ void SynthMainView::buildSynthTab() {
 		{
 			auto r = c3.reduced(6, 5);
 			auto hdr = r.removeFromTop(20);
-			filterHeaderLabel_.setBounds(hdr.removeFromLeft(78));
-			const int cw = std::max(54, (hdr.getWidth() - 6) / 3);
-			lpfMode_.combo.setBounds(hdr.removeFromLeft(cw));
-			hdr.removeFromLeft(3);
-			filterRoute_.combo.setBounds(hdr.removeFromLeft(cw));
-			hdr.removeFromLeft(3);
+			filterHeaderLabel_.setBounds(hdr.removeFromLeft(74));
+			const int gapC = 3;
+			const int availC = std::max(150, hdr.getWidth() - gapC * 2);
+			const int routeW = std::clamp(availC * 38 / 100, 62, 86);
+			const int lpfW = std::max(44, (availC - routeW) * 48 / 100);
+			lpfMode_.combo.setBounds(hdr.removeFromLeft(lpfW));
+			hdr.removeFromLeft(gapC);
+			filterRoute_.combo.setBounds(hdr.removeFromLeft(routeW));
+			hdr.removeFromLeft(gapC);
 			hpfMode_.combo.setBounds(hdr);
 			r.removeFromTop(4);
 
@@ -728,22 +735,51 @@ void SynthMainView::buildSynthTab() {
 			auto r = c4.reduced(6, 5);
 			voiceOutHeaderLabel_.setBounds(r.removeFromTop(20));
 			r.removeFromTop(4);
-			auto exprStrip = r.removeFromBottom(74);
+			auto exprStrip = r.removeFromBottom(68);
 			r.removeFromBottom(4);
 			ui::layoutKnobGrid({&volumeKnob_, &panKnob_, &pitchKnob_, &portamentoKnob_}, r, 2);
 
 			exprModTitleLabel_.setBounds(exprStrip.removeFromTop(14));
 			exprStrip.removeFromTop(3);
-			const int pillCols = 4;
 			const int pillGap = 3;
-			const int pw = std::max(36, (exprStrip.getWidth() - pillGap * (pillCols - 1)) / pillCols);
 			const int ph = std::max(20, (exprStrip.getHeight() - pillGap) / 2);
-			for (int i = 0; i < 7; ++i) {
-				const int row = i / pillCols;
-				const int col = i % pillCols;
-				exprModPills_[static_cast<std::size_t>(i)].setBounds(
-				    exprStrip.getX() + col * (pw + pillGap), exprStrip.getY() + row * (ph + pillGap), pw, ph);
-			}
+			auto row1 = exprStrip.removeFromTop(ph);
+			exprStrip.removeFromTop(pillGap);
+			auto row2 = exprStrip.withHeight(ph);
+
+			auto layoutWeightedPillRow = [pillGap](juce::Rectangle<int> rowRect,
+			                                       std::initializer_list<std::pair<ui::ModSourcePill*, int>> items) {
+				int totalWeight = 0;
+				for (const auto& [pill, w] : items) {
+					(void)pill;
+					totalWeight += w;
+				}
+				const int count = static_cast<int>(items.size());
+				const int availW = std::max(1, rowRect.getWidth() - pillGap * std::max(0, count - 1));
+				int x = rowRect.getX();
+				int idx = 0;
+				for (const auto& [pill, w] : items) {
+					const int pw = (idx == count - 1)
+					                   ? std::max(20, rowRect.getRight() - x)
+					                   : std::max(20, (availW * w) / std::max(1, totalWeight));
+					pill->setBounds(x, rowRect.getY(), pw, rowRect.getHeight());
+					x += pw + pillGap;
+					++idx;
+				}
+			};
+
+			// Row 1: VEL, NOTE, AT, X; Row 2: Y, RND, SC (natural widths so zero "..." truncation)
+			layoutWeightedPillRow(row1, {
+			                                {&exprModPills_[0], 54},
+			                                {&exprModPills_[1], 62},
+			                                {&exprModPills_[2], 48},
+			                                {&exprModPills_[3], 40},
+			                            });
+			layoutWeightedPillRow(row2, {
+			                                {&exprModPills_[4], 42},
+			                                {&exprModPills_[5], 54},
+			                                {&exprModPills_[6], 48},
+			                            });
 		}
 
 		// Lower MOD DOCK (ENV 1-4 | LFO 1-4)
@@ -758,13 +794,13 @@ void SynthMainView::buildSynthTab() {
 		{
 			auto r = envBox.reduced(7, 6);
 			auto hdr = r.removeFromTop(22);
-			auto tabsRect = hdr.removeFromLeft(std::min(220, hdr.getWidth() / 2));
-			const int tw = std::max(44, (tabsRect.getWidth() - 9) / 4);
+			auto tabsRect = hdr.removeFromLeft(std::min(196, std::max(160, hdr.getWidth() * 44 / 100)));
+			const int tw = std::max(38, (tabsRect.getWidth() - 9) / 4);
 			for (int i = 0; i < 4; ++i) {
 				envSubTabBtns_[static_cast<std::size_t>(i)].setBounds(
 				    tabsRect.getX() + i * (tw + 3), tabsRect.getY(), tw, tabsRect.getHeight());
 			}
-			const int pw = std::max(42, std::min(58, (hdr.getWidth() - 9) / 4));
+			const int pw = std::max(52, std::min(68, (hdr.getWidth() - 12) / 4));
 			for (int i = 3; i >= 0; --i) {
 				envHeaderPills_[static_cast<std::size_t>(i)].setBounds(hdr.removeFromRight(pw));
 				hdr.removeFromRight(3);
@@ -780,13 +816,13 @@ void SynthMainView::buildSynthTab() {
 		{
 			auto r = lfoBox.reduced(7, 6);
 			auto hdr = r.removeFromTop(22);
-			auto tabsRect = hdr.removeFromLeft(std::min(220, hdr.getWidth() / 2));
-			const int tw = std::max(44, (tabsRect.getWidth() - 9) / 4);
+			auto tabsRect = hdr.removeFromLeft(std::min(196, std::max(160, hdr.getWidth() * 44 / 100)));
+			const int tw = std::max(38, (tabsRect.getWidth() - 9) / 4);
 			for (int i = 0; i < 4; ++i) {
 				lfoSubTabBtns_[static_cast<std::size_t>(i)].setBounds(
 				    tabsRect.getX() + i * (tw + 3), tabsRect.getY(), tw, tabsRect.getHeight());
 			}
-			const int pw = std::max(42, std::min(58, (hdr.getWidth() - 9) / 4));
+			const int pw = std::max(52, std::min(68, (hdr.getWidth() - 12) / 4));
 			for (int i = 3; i >= 0; --i) {
 				lfoHeaderPills_[static_cast<std::size_t>(i)].setBounds(hdr.removeFromRight(pw));
 				hdr.removeFromRight(3);
@@ -1048,8 +1084,10 @@ void SynthMainView::buildFxTab() {
 			ui::drawStageLed(g, {box.getX() + 10.0f, box.getY() + 10.0f}, active);
 			g.setColour(Theme::colour(Theme::kTextPrimary));
 			g.setFont(Theme::makeFont(9.5f, true));
+			const float rightPad = (i == 6) ? 58.0f : (i == 9) ? 58.0f : 12.0f;
 			g.drawText(kStageTitles[static_cast<std::size_t>(i)],
-			           juce::Rectangle<float>(box.getX() + 18.0f, box.getY() + 3.0f, box.getWidth() - 56.0f, 14.0f),
+			           juce::Rectangle<float>(box.getX() + 18.0f, box.getY() + 3.0f,
+			                                  std::max(24.0f, box.getWidth() - 18.0f - rightPad), 14.0f),
 			           juce::Justification::centredLeft, true);
 		}
 		for (int r = 0; r < 2; ++r) {
@@ -1167,10 +1205,9 @@ void SynthMainView::buildFxTab() {
 		}
 		// 7. STUTTER
 		{
+			const auto& box = fxStageBoxes_[6].toNearestInt();
+			stutterHoldPad_.setBounds(box.getRight() - 56, box.getY() + 2, 50, 16);
 			auto r = innerOf(6);
-			auto holdRow = r.removeFromTop(20);
-			stutterHoldPad_.setBounds(holdRow.removeFromRight(62));
-			r.removeFromTop(3);
 			auto flagRow = r.removeFromTop(20);
 			const int fw = std::max(38, (flagRow.getWidth() - 4) / 3);
 			stutterQuantized_.pad.setBounds(flagRow.removeFromLeft(fw));
@@ -1190,7 +1227,7 @@ void SynthMainView::buildFxTab() {
 			auto r = innerOf(7);
 			reverbModel_.combo.setBounds(r.removeFromTop(20));
 			r.removeFromTop(3);
-			const int knobH = std::clamp(r.getHeight() * 62 / 100, 102, 134);
+			const int knobH = std::clamp(r.getHeight() * 64 / 100, 108, 136);
 			auto kr = r.removeFromBottom(knobH);
 			r.removeFromBottom(3);
 			fxReverbCurve_.setBounds(r);
@@ -1201,7 +1238,7 @@ void SynthMainView::buildFxTab() {
 		// 9. COMPRESSOR
 		{
 			auto r = innerOf(8);
-			const int knobH = std::clamp(r.getHeight() * 62 / 100, 102, 134);
+			const int knobH = std::clamp(r.getHeight() * 64 / 100, 108, 136);
 			auto kr = r.removeFromBottom(knobH);
 			r.removeFromBottom(3);
 			compMeter_.setBounds(r);
@@ -1574,6 +1611,7 @@ void SynthMainView::refreshDynamicVisibilityAndVisualizers(const PatchCableSnaps
 
 	const bool wantNote1 = osc1IsDx7Raw && fmMode;
 	const bool wantNote2 = osc2IsDx7Raw && fmMode;
+	const bool dx7VisChanged = (osc1Dx7Active != osc1Dx7Scope_.isVisible()) || (osc2Dx7Active != osc2Dx7Scope_.isVisible());
 	const bool noteVisChanged = (wantNote1 != osc1Dx7FmNote_.isVisible()) || (wantNote2 != osc2Dx7FmNote_.isVisible());
 
 	osc1WaveDisplay_.setVisible(!osc1Dx7Active);
@@ -1774,7 +1812,7 @@ void SynthMainView::refreshDynamicVisibilityAndVisualizers(const PatchCableSnaps
 		                            juce::dontSendNotification);
 	}
 
-	if ((fmModeChanged || noteVisChanged) && synthPage_) {
+	if ((fmModeChanged || noteVisChanged || dx7VisChanged) && synthPage_) {
 		synthPage_->content().resized();
 	}
 }

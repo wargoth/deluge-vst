@@ -172,6 +172,22 @@ void FxEditor::paint(juce::Graphics& g) {
 	g.drawLine(hdr.getX(), hdr.getBottom() - 0.5f, hdr.getRight(), hdr.getBottom() - 0.5f, 1.0f);
 
 	drawDelugeFxLogo(g, juce::Rectangle<float>(hdr.getX() + 10.0f, hdr.getY() + 14.0f, 40.0f, 40.0f));
+
+	// Silkscreen micro-labels under the 7-seg displays in full header layout
+	if (bpmSevenSeg_.getWidth() > 0 && grSevenSeg_.getWidth() > 0) {
+		g.setColour(Theme::colour(Theme::kTextMuted));
+		g.setFont(Theme::makeFont(8.0f, true));
+		const auto bpmLblRect = juce::Rectangle<float>(
+		    static_cast<float>(bpmSevenSeg_.getX()), static_cast<float>(bpmSevenSeg_.getBottom() + 1),
+		    static_cast<float>(bpmSevenSeg_.getWidth()), 10.0f);
+		const auto grLblRect = juce::Rectangle<float>(
+		    static_cast<float>(grSevenSeg_.getX()), static_cast<float>(grSevenSeg_.getBottom() + 1),
+		    static_cast<float>(grSevenSeg_.getWidth()), 10.0f);
+		if (bpmLblRect.getBottom() <= hdr.getBottom()) {
+			g.drawText("HOST BPM", bpmLblRect, juce::Justification::centred, false);
+			g.drawText("COMP GR", grLblRect, juce::Justification::centred, false);
+		}
+	}
 }
 
 void FxEditor::resized() {
@@ -204,7 +220,7 @@ void FxEditor::resized() {
 		outMeter_.setBounds(meterArea);
 		hdr.removeFromRight(8);
 
-		auto segCluster = hdr.removeFromRight(208).reduced(0, 4);
+		auto segCluster = hdr.removeFromRight(208).withTrimmedTop(2).withTrimmedBottom(12);
 		bpmSevenSeg_.setBounds(segCluster.removeFromLeft(100));
 		segCluster.removeFromLeft(8);
 		grSevenSeg_.setBounds(segCluster);
@@ -233,9 +249,9 @@ void FxEditor::resized() {
 		hdr.removeFromLeft(4);
 
 		const int segW = std::clamp(hdr.getWidth() / 5, 58, 86);
-		grSevenSeg_.setBounds(hdr.removeFromRight(segW).reduced(0, 6));
+		grSevenSeg_.setBounds(hdr.removeFromRight(segW).withTrimmedTop(2).withTrimmedBottom(12));
 		hdr.removeFromRight(4);
-		bpmSevenSeg_.setBounds(hdr.removeFromRight(segW).reduced(0, 6));
+		bpmSevenSeg_.setBounds(hdr.removeFromRight(segW).withTrimmedTop(2).withTrimmedBottom(12));
 		hdr.removeFromRight(6);
 
 		const int encW = std::max(54, (hdr.getWidth() - 4) / 2);

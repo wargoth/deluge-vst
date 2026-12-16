@@ -86,8 +86,8 @@ void RgbPadButton::paint(juce::Graphics& g) {
 		                                                          : Theme::colour(Theme::kTextMuted);
 		g.setColour(textCol);
 		if (subLabel_.isEmpty()) {
-			g.setFont(Theme::makeFont(9.5f, true));
-			g.drawText(label_, bounds.reduced(2.0f), juce::Justification::centred, true);
+			g.setFont(Theme::makeFont(bounds.getWidth() < 64.0f ? 8.8f : 9.5f, true));
+			g.drawFittedText(label_, bounds.reduced(2.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
 		}
 		else {
 			auto top = bounds.reduced(2.0f);

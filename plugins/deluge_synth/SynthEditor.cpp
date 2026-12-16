@@ -63,7 +63,7 @@ SynthEditor::SynthEditor(SynthProcessor& proc) : AudioProcessorEditor(proc), pro
 	modCountBadgeLabel_.setColour(juce::Label::textColourId, Theme::colour(Theme::kTextMuted));
 	addAndMakeVisible(modCountBadgeLabel_);
 
-	sevenSegDisplay_.setText("V000");
+	sevenSegDisplay_.setText("P000");
 	addAndMakeVisible(sevenSegDisplay_);
 
 	loadButton_.onClick = [this]() { openFileChooser(); };
@@ -373,7 +373,7 @@ void SynthEditor::refreshHeaderAndBanner() {
 
 	if (hoverCountdownTicks_ <= 0) {
 		const int voices = std::clamp(processor_.getActiveVoiceCount(), 0, 999);
-		sevenSegDisplay_.setText("V" + juce::String(voices).paddedLeft('0', 3));
+		sevenSegDisplay_.setText("P" + juce::String(voices).paddedLeft('0', 3));
 	}
 
 	const auto warnings = processor_.getWarnings();

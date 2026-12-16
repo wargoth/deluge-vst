@@ -102,7 +102,8 @@ void DelugeLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int wi
 }
 
 void DelugeLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, bool isButtonDown,
-                                     int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox& box) {
+                                     int /*buttonX*/, int /*buttonY*/, int /*buttonW*/, int /*buttonH*/,
+                                     juce::ComboBox& box) {
 	const auto bounds = juce::Rectangle<float>(0.0f, 0.0f, static_cast<float>(width),
 	                                           static_cast<float>(height)).reduced(0.5f);
 	const bool enabled = box.isEnabled();
@@ -115,19 +116,26 @@ void DelugeLookAndFeel::drawComboBox(juce::Graphics& g, int width, int height, b
 	                   : Theme::colour(Theme::kSilkLine).withAlpha(enabled ? 1.0f : 0.4f));
 	g.drawRoundedRectangle(bounds, Theme::kCornerRadiusControl, 1.0f);
 
-	const float arrowCx = static_cast<float>(buttonX) + static_cast<float>(buttonW) * 0.5f;
-	const float arrowCy = static_cast<float>(buttonY) + static_cast<float>(buttonH) * 0.5f;
+	const float arrowCx = static_cast<float>(width) - 9.0f;
+	const float arrowCy = static_cast<float>(height) * 0.5f;
 	juce::Path arrow;
-	arrow.startNewSubPath(arrowCx - 3.5f, arrowCy - 1.5f);
-	arrow.lineTo(arrowCx, arrowCy + 2.5f);
-	arrow.lineTo(arrowCx + 3.5f, arrowCy - 1.5f);
+	arrow.startNewSubPath(arrowCx - 3.2f, arrowCy - 1.5f);
+	arrow.lineTo(arrowCx, arrowCy + 2.2f);
+	arrow.lineTo(arrowCx + 3.2f, arrowCy - 1.5f);
 	g.setColour((active ? Theme::colour(Theme::kPadCyan) : Theme::colour(Theme::kTextMuted))
 	                .withAlpha(enabled ? 1.0f : 0.4f));
 	g.strokePath(arrow, juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 juce::Font DelugeLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
-	return Theme::makeFont(std::clamp(static_cast<float>(box.getHeight()) * 0.54f, 10.0f, 12.5f), false, false);
+	return Theme::makeFont(std::clamp(static_cast<float>(box.getHeight()) * 0.52f, 9.5f, 12.0f), false, false);
+}
+
+void DelugeLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label) {
+	label.setBounds(3, 1, std::max(1, box.getWidth() - 18), std::max(1, box.getHeight() - 2));
+	label.setFont(getComboBoxFont(box));
+	label.setBorderSize(juce::BorderSize<int>(0, 2, 0, 1));
+	label.setMinimumHorizontalScale(0.75f);
 }
 
 void DelugeLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
@@ -271,10 +279,14 @@ juce::Font DelugeLookAndFeel::getTextButtonFont(juce::TextButton& /*button*/, in
 	return Theme::makeFont(std::clamp(static_cast<float>(buttonHeight) * 0.46f, 10.0f, 12.0f), true, false);
 }
 
+int DelugeLookAndFeel::getTabButtonOverlap(int /*tabDepth*/) {
+	return 0;
+}
+
 int DelugeLookAndFeel::getTabButtonBestWidth(juce::TabBarButton& button, int /*tabDepth*/) {
 	const auto font = Theme::makeFont(11.0f, true);
 	const int textW = juce::GlyphArrangement::getStringWidthInt(font, button.getButtonText().toUpperCase());
-	return std::max(64, textW + 24);
+	return std::max(64, textW + 26);
 }
 
 void DelugeLookAndFeel::drawTabButton(juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver,
@@ -302,13 +314,29 @@ void DelugeLookAndFeel::drawTabButton(juce::TabBarButton& button, juce::Graphics
 	g.drawText(button.getButtonText().toUpperCase(), r, juce::Justification::centred, true);
 }
 
-void DelugeLookAndFeel::drawTabAreaBehindFrontButton(juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h) {
+void DelugeLookAndFeel::drawTabbedButtonBarBackground(juce::TabbedButtonBar& bar, juce::Graphics& g) {
+	const int w = bar.getWidth();
+	const int h = bar.getHeight();
 	g.setColour(Theme::colour(Theme::kBgHeader));
 	g.fillRect(0, 0, w, h);
 	g.setColour(Theme::colour(Theme::kSilkLine));
 	if (bar.getOrientation() == juce::TabbedButtonBar::TabsAtTop) {
 		g.drawLine(0.0f, static_cast<float>(h) - 0.5f, static_cast<float>(w), static_cast<float>(h) - 0.5f, 1.0f);
 	}
+}
+
+void DelugeLookAndFeel::drawTabAreaBehindFrontButton(juce::TabbedButtonBar& /*bar*/, juce::Graphics& /*g*/, int /*w*/,
+                                                     int /*h*/) {
+	// Intentionally empty: behindFrontTab sits in front of inactive TabBarButtons in JUCE's z-order.
+	// Painting an opaque background here would cover inactive tabs (MATRIX | FX | ARP | GLB).
+}
+
+juce::Label* DelugeLookAndFeel::createSliderTextBox(juce::Slider& slider) {
+	auto* l = juce::LookAndFeel_V4::createSliderTextBox(slider);
+	l->setFont(Theme::makeFont(10.0f, false, false));
+	l->setBorderSize(juce::BorderSize<int>(0, 2, 0, 2));
+	l->setMinimumHorizontalScale(0.75f);
+	return l;
 }
 
 } // namespace deluge::vst

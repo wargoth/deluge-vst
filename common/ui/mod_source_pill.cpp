@@ -63,32 +63,32 @@ void ModSourcePill::paint(juce::Graphics& g) {
 		g.fillRoundedRectangle(bounds.getX() + 3.0f, bounds.getBottom() - 3.0f, barW, 1.8f, 0.9f);
 	}
 
-	auto inner = bounds.reduced(5.0f, 2.0f);
+	auto inner = bounds.reduced(3.5f, 1.5f);
 
 	// Crosshair drag handle icon on left
-	auto crossArea = inner.removeFromLeft(11.0f);
+	auto crossArea = inner.removeFromLeft(8.5f);
 	const float cx = crossArea.getCentreX();
 	const float cy = crossArea.getCentreY();
 	g.setColour(srcCol);
-	g.drawLine(cx - 3.5f, cy, cx + 3.5f, cy, 1.4f);
-	g.drawLine(cx, cy - 3.5f, cx, cy + 3.5f, 1.4f);
-	g.drawEllipse(cx - 2.2f, cy - 2.2f, 4.4f, 4.4f, 0.9f);
+	g.drawLine(cx - 3.0f, cy, cx + 3.0f, cy, 1.2f);
+	g.drawLine(cx, cy - 3.0f, cx, cy + 3.0f, 1.2f);
+	g.drawEllipse(cx - 1.9f, cy - 1.9f, 3.8f, 3.8f, 0.85f);
 
-	inner.removeFromLeft(3.0f);
+	inner.removeFromLeft(2.5f);
 
 	// Cable count badge on right when > 0
-	if (cableCount_ > 0 && inner.getWidth() > 26.0f) {
-		auto badgeRect = inner.removeFromRight(14.0f).withSizeKeepingCentre(13.0f, 12.0f);
+	if (cableCount_ > 0 && inner.getWidth() > 20.0f) {
+		auto badgeRect = inner.removeFromRight(12.0f).withSizeKeepingCentre(11.0f, 11.0f);
 		g.setColour(srcCol);
-		g.fillRoundedRectangle(badgeRect, 3.0f);
+		g.fillRoundedRectangle(badgeRect, 2.5f);
 		g.setColour(Theme::colour(0xff0A0D12u));
-		g.setFont(Theme::makeFont(8.5f, true, true));
+		g.setFont(Theme::makeFont(8.0f, true, false));
 		g.drawText(juce::String(cableCount_), badgeRect, juce::Justification::centred, false);
 		inner.removeFromRight(2.0f);
 	}
 
 	g.setColour(Theme::colour(Theme::kTextPrimary));
-	g.setFont(Theme::makeFont(10.0f, true, true));
+	g.setFont(Theme::makeFont(9.5f, true, false));
 	g.drawText(label_, inner, juce::Justification::centredLeft, true);
 }
 

@@ -63,6 +63,17 @@ void DelugeKnob::rebindParameter(juce::AudioProcessorValueTreeState& apvts, cons
 		attachment_ =
 		    std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, newParamId, slider_);
 	}
+	const int decimals = (slider_.getInterval() >= 1.0 - 1e-6) ? 0 : 2;
+	slider_.setNumDecimalPlacesToDisplay(decimals);
+	slider_.textFromValueFunction = [decimals](double v) {
+		if (decimals == 0) {
+			return juce::String(static_cast<long long>(std::llround(v)));
+		}
+		const double rounded = std::round(v * 100.0) / 100.0;
+		const double clean = (std::abs(rounded) < 0.005) ? 0.0 : rounded;
+		return juce::String(clean, 2);
+	};
+	slider_.updateText();
 	if (bipolar_ && slider_.getMinimum() >= 0.0 && slider_.getMaximum() <= 1.0) {
 		slider_.setDoubleClickReturnValue(true, 0.5);
 	}
@@ -72,6 +83,7 @@ void DelugeKnob::rebindParameter(juce::AudioProcessorValueTreeState& apvts, cons
 	else {
 		slider_.setDoubleClickReturnValue(false, 0.0);
 	}
+	resized();
 	repaint();
 }
 
@@ -114,11 +126,11 @@ void DelugeKnob::setModSlots(const std::vector<ModSlotInfo>& slots) {
 
 std::array<juce::Rectangle<float>, 3> DelugeKnob::computeSlotBadgeRects() const noexcept {
 	std::array<juce::Rectangle<float>, 3> rects{};
-	const auto bounds = getLocalBounds().toFloat().reduced(2.0f);
-	const float rowH = 14.0f;
-	const float y = bounds.getBottom() - rowH;
-	const float gap = 2.0f;
-	const float cellW = std::max(14.0f, (bounds.getWidth() - gap * 2.0f) / 3.0f);
+	const auto bounds = getLocalBounds().toFloat().reduced(1.5f, 0.0f);
+	const float rowH = badgeRowH_;
+	const float y = badgeRowY_;
+	const float gap = (bounds.getWidth() < 56.0f) ? 1.5f : 2.0f;
+	const float cellW = std::max(10.0f, (bounds.getWidth() - gap * 2.0f) / 3.0f);
 	for (std::size_t i = 0; i < 3; ++i) {
 		rects[i] = juce::Rectangle<float>(bounds.getX() + static_cast<float>(i) * (cellW + gap), y, cellW, rowH);
 	}
@@ -144,9 +156,9 @@ void DelugeKnob::paint(juce::Graphics& g) {
 	const float alpha = dimmedUnavailable_ ? 0.38f : 1.0f;
 
 	// Header label
-	auto labelRect = bounds.withHeight(14.0f).reduced(2.0f, 0.0f);
+	auto labelRect = labelRect_.isEmpty() ? bounds.withHeight(13.0f).reduced(1.0f, 0.0f) : labelRect_;
 	g.setColour(Theme::colour(Theme::kTextSecondary).withAlpha(alpha));
-	g.setFont(Theme::makeFont(9.5f, true));
+	g.setFont(Theme::makeFont(labelRect.getWidth() < 56.0f ? 8.8f : 9.5f, true));
 	g.drawText(labelText_.toUpperCase(), labelRect, juce::Justification::centred, true);
 
 	// Layered Massive-style modulation arcs around the slider rotary area
@@ -209,10 +221,12 @@ void DelugeKnob::paint(juce::Graphics& g) {
 			g.setColour(srcCol);
 			g.drawRoundedRectangle(br, 2.5f, 1.0f);
 
+			const bool compactCell = (br.getWidth() < 24.0f);
 			const juce::String badgeText =
-			    juce::String(static_cast<int>(i + 1)) + " " + Theme::shortLabelForPatchSource(slot.source);
-			g.setFont(Theme::makeFont(8.5f, true, true));
-			g.drawText(badgeText, br, juce::Justification::centred, false);
+			    juce::String(static_cast<int>(i + 1)) + (compactCell ? "" : " ")
+			    + Theme::shortLabelForPatchSource(slot.source);
+			g.setFont(Theme::makeFont(br.getWidth() < 20.0f ? 7.5f : 8.0f, true, false));
+			g.drawText(badgeText, br.reduced(0.5f, 0.0f), juce::Justification::centred, false);
 		}
 	}
 
@@ -248,14 +262,34 @@ void DelugeKnob::paintOverChildren(juce::Graphics& g) {
 }
 
 void DelugeKnob::resized() {
-	auto r = getLocalBounds();
-	r.removeFromTop(14); // Label header
-	if (!modSlots_.empty()) {
-		r.removeFromBottom(16); // Mod slot badges row
+	const auto bounds = getLocalBounds();
+	if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
+		return;
 	}
-	const int tbW = std::max(1, std::min(56, r.getWidth() - 4));
-	slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, tbW, 13);
-	slider_.setBounds(r);
+
+	const bool tightCell = (bounds.getHeight() < 86);
+	const int labelH = tightCell ? 12 : 13;
+	const int tbH = tightCell ? 12 : 13;
+	const int reservedBadgeH = (!tightCell || !modSlots_.empty()) ? 15 : 0;
+	const int maxDialArea = std::max(24, bounds.getHeight() - labelH - tbH - reservedBadgeH);
+	const int dialSize = std::clamp(std::min(bounds.getWidth(), maxDialArea), 24, 62);
+	const int alignedStackH = labelH + dialSize + tbH + reservedBadgeH;
+	const int stackTop = bounds.getY() + std::max(0, (bounds.getHeight() - alignedStackH) / 2);
+
+	labelRect_ = juce::Rectangle<float>(static_cast<float>(bounds.getX()) + 1.0f, static_cast<float>(stackTop),
+	                                    static_cast<float>(std::max(1, bounds.getWidth() - 2)),
+	                                    static_cast<float>(labelH));
+
+	const int sliderTop = stackTop + labelH;
+	const int availBelowSlider = std::max(0, bounds.getBottom() - sliderTop);
+	const int sliderH = std::max(24, std::min(availBelowSlider - (modSlots_.empty() ? 0 : 12), dialSize + tbH));
+	const int tbW = std::max(1, std::min(58, bounds.getWidth() - 2));
+	slider_.setTextBoxStyle(juce::Slider::TextBoxBelow, false, tbW, tbH);
+	slider_.setBounds(bounds.getX(), sliderTop, bounds.getWidth(), sliderH);
+
+	const int badgeTop = std::min(bounds.getBottom() - 10, sliderTop + sliderH + 1);
+	badgeRowY_ = static_cast<float>(std::max(sliderTop, badgeTop));
+	badgeRowH_ = static_cast<float>(std::max(10, std::min(14, bounds.getBottom() - static_cast<int>(badgeRowY_))));
 }
 
 void DelugeKnob::mouseDown(const juce::MouseEvent& e) {

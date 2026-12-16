@@ -276,7 +276,7 @@ private:
 	ui::DelugeKnob clippingKnob_{"SATURATION"};
 
 	ui::MiniFxCurveDisplay fxLofiCurve_{ui::MiniFxCurveDisplay::Kind::LofiCrush};
-	ui::DelugeKnob srrKnob_{"SAMPLE RATE"};
+	ui::DelugeKnob srrKnob_{"SRR"};
 	ui::DelugeKnob bitcrushKnob_{"BITCRUSH"};
 
 	ComboControl modfxType_;

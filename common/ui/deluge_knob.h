@@ -94,6 +94,9 @@ private:
 	juce::Slider slider_;
 	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment_;
 	std::vector<ModSlotInfo> modSlots_;
+	juce::Rectangle<float> labelRect_;
+	float badgeRowY_{0.0f};
+	float badgeRowH_{14.0f};
 
 	DropHoverState dropHover_{DropHoverState::None};
 	PatchSource hoverSource_{PatchSource::NONE};
