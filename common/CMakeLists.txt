@@ -3,7 +3,21 @@ add_library(deluge_vst_common STATIC
     common_placeholder.cpp
     param_bridge.cpp
     param_group_panel.cpp
+    patch_cable_bridge.cpp
     transport_sync.cpp
+    ui/arp_pattern_display.cpp
+    ui/deluge_knob.cpp
+    ui/deluge_look_and_feel.cpp
+    ui/dx7_algo_scope.cpp
+    ui/envelope_graph.cpp
+    ui/filter_curve_display.cpp
+    ui/fx_visualizers.cpp
+    ui/gold_encoder.cpp
+    ui/lfo_graph.cpp
+    ui/mod_source_pill.cpp
+    ui/osc_wave_display.cpp
+    ui/rgb_pad_button.cpp
+    ui/seven_seg_display.cpp
 )
 
 target_include_directories(deluge_vst_common PUBLIC

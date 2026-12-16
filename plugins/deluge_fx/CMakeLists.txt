@@ -17,6 +17,7 @@ juce_add_plugin(DelugeFX
 
 target_sources(DelugeFX PRIVATE
     FxProcessor.cpp
+    FxRackView.cpp
     FxEditor.cpp
 )
 

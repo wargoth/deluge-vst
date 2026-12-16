@@ -256,6 +256,9 @@ public:
 	uint32_t gatePos = 0;
 	uint8_t lastVelocity = 0;
 
+	/// Returns current sequence step index (for VST UI telemetry).
+	[[nodiscard]] uint32_t getCurrentSequenceStepIndex() const noexcept { return notesPlayedFromSequence; }
+
 protected:
 	void calculateNextNoteAndOrOctave(ArpeggiatorSettings* settings, uint8_t numActiveNotes);
 	void setInitialNoteAndOctave(ArpeggiatorSettings* settings, uint8_t numActiveNotes);

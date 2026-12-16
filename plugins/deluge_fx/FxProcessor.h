@@ -137,6 +137,8 @@ public:
 	[[nodiscard]] float getOutputLevelR() const noexcept { return outLevelR_.load(std::memory_order_relaxed); }
 	[[nodiscard]] double getHostBpm() const noexcept { return hostBpm_.load(std::memory_order_relaxed); }
 	[[nodiscard]] float getCompressorGrDb() const noexcept { return compGrDb_.load(std::memory_order_relaxed); }
+	[[nodiscard]] float getSidechainDuckGain() const noexcept { return sidechainDuckGain_.load(std::memory_order_relaxed); }
+	[[nodiscard]] uint16_t getStageActiveMask() const noexcept { return stageActiveMask_.load(std::memory_order_relaxed); }
 	[[nodiscard]] double getChunkPpqAccumulatorForTesting() const noexcept { return chunkPpqAccumulator_; }
 
 private:
@@ -187,6 +189,8 @@ private:
 	std::atomic<float> outLevelR_{0.0f};
 	std::atomic<double> hostBpm_{120.0};
 	std::atomic<float> compGrDb_{0.0f};
+	std::atomic<float> sidechainDuckGain_{1.0f};
+	std::atomic<uint16_t> stageActiveMask_{0};
 	std::atomic<double> tailLengthSeconds_{0.5};
 	std::atomic<bool> isPrepared_{false};
 

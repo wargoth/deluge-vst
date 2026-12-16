@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deluge-VST Skin Tokens &amp; Pure-2D SVG Component Specimens</title>
+<style>
+  :root {
+    --bg-chassis: #121417;
+    --bg-well: #191C21;
+    --bg-scope: #0C0F14;
+    --bg-header: #15181D;
+    --silk-line: rgba(228, 234, 243, 0.28);
+    --silk-bracket: rgba(228, 234, 243, 0.65);
+    --text-primary: #E4EAF3;
+    --text-muted: #8E9BAE;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #0A0C0F;
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+  }
+  .wrap {
+    max-width: 1220px;
+    margin: 20px auto 50px;
+    padding: 0 18px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--bg-header);
+    border: 1px solid var(--silk-line);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+  }
+  .topbar h1 { margin: 0; font-size: 16px; letter-spacing: 0.04em; }
+  .topbar .nav { display: flex; gap: 8px; flex-wrap: wrap; }
+  .nav a {
+    color: var(--text-primary);
+    text-decoration: none;
+    font-size: 12px;
+    padding: 5px 10px;
+    border: 1px solid var(--silk-line);
+    border-radius: 4px;
+    background: var(--bg-well);
+  }
+  .nav a:hover { border-color: #38D9FF; color: #38D9FF; }
+  .section {
+    background: var(--bg-chassis);
+    border: 1px solid var(--silk-line);
+    border-radius: 6px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    position: relative;
+  }
+  .section-title {
+    margin: 0 0 12px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #E8CE82;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .token-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .swatch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-well);
+    border: 1px solid rgba(228, 234, 243, 0.14);
+    border-radius: 5px;
+    padding: 8px 10px;
+  }
+  .chip {
+    width: 34px;
+    height: 34px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    flex-shrink: 0;
+  }
+  .swatch-info b { display: block; font-size: 11.5px; color: var(--text-primary); }
+  .swatch-info code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    display: block;
+  }
+  .spec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+    gap: 14px;
+  }
+  .spec-box {
+    background: var(--bg-well);
+    border: 1px solid var(--silk-line);
+    border-radius: 5px;
+    padding: 12px 14px;
+    position: relative;
+  }
+  .spec-box::before, .spec-box::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-color: var(--silk-bracket);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .spec-box::before { top: -1px; left: -1px; border-width: 1.5px 0 0 1.5px; }
+  .spec-box::after  { bottom: -1px; right: -1px; border-width: 0 1.5px 1.5px 0; }
+  .spec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .spec-head span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #CBD5E4;
+  }
+  .spec-head small {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+  .ctrls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(228, 234, 243, 0.1);
+  }
+  button.btn, select.sel {
+    background: #0C0F14;
+    color: var(--text-primary);
+    border: 1px solid var(--silk-line);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  button.btn:hover, select.sel:hover { border-color: #38D9FF; }
+  input[type=range] { accent-color: #38D9FF; cursor: pointer; }
+  .pad-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 6px 0; }
+  .pad-btn {
+    width: 48px;
+    height: 44px;
+    border-radius: 5px;
+    border: 1.5px solid rgba(228, 234, 243, 0.25);
+    background: #272B33;
+    color: #8E9BAE;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition: transform 0.08s ease;
+  }
+  .pad-btn:active { transform: scale(0.95); }
+  .pad-btn.lit-cyan    { background: radial-gradient(circle, rgba(185,245,255,0.95) 0%, rgba(56,217,255,0.72) 60%, rgba(18,74,95,0.9) 100%); color: #051319; border-color: #7BE8FF; box-shadow: 0 0 10px rgba(56,217,255,0.45); }
+  .pad-btn.lit-magenta { background: radial-gradient(circle, rgba(250,205,255,0.95) 0%, rgba(232,76,255,0.72) 60%, rgba(84,18,95,0.9) 100%); color: #1B0421; border-color: #F49BFF; box-shadow: 0 0 10px rgba(232,76,255,0.45); }
+  .pad-btn.lit-red     { background: radial-gradient(circle, rgba(255,195,200,0.95) 0%, rgba(255,69,84,0.75) 60%, rgba(92,16,24,0.9) 100%); color: #1E0306; border-color: #FF8E97; box-shadow: 0 0 10px rgba(255,69,84,0.45); }
+  .pad-btn.lit-amber   { background: radial-gradient(circle, rgba(255,235,180,0.95) 0%, rgba(255,176,32,0.75) 60%, rgba(92,58,8,0.9) 100%); color: #1C1102; border-color: #FFD06B; box-shadow: 0 0 10px rgba(255,176,32,0.45); }
+  .pad-btn.lit-mint    { background: radial-gradient(circle, rgba(205,255,228,0.95) 0%, rgba(62,224,137,0.72) 60%, rgba(16,74,45,0.9) 100%); color: #031A0E; border-color: #7EF2B2; box-shadow: 0 0 10px rgba(62,224,137,0.45); }
+  .pad-btn.lit-white   { background: radial-gradient(circle, #FFFFFF 0%, #D9E4F5 65%, #7B8AA2 100%); color: #0A0D12; border-color: #FFFFFF; box-shadow: 0 0 10px rgba(242,246,252,0.45); }
+
+  .pill-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .mod-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: #101318;
+    border: 1px solid rgba(228, 234, 243, 0.2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .scope-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 820px) {
+    .scope-grid { grid-template-columns: 1fr; }
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .stage-led {
+    width: 7px; height: 7px; border-radius: 50%; background: #3EE089;
+    box-shadow: 0 0 6px rgba(62,224,137,0.65); cursor: pointer; flex-shrink: 0; display: inline-block;
+  }
+  .stage-led.off { background: #2D343E; box-shadow: none; }
+  .pad-mini {
+    background: #1B2028; color: #8E9BAE; border: 1px solid var(--silk-line);
+    border-radius: 3px; padding: 3px 7px; font-size: 9px; font-weight: 700; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .pad-mini.on { background: rgba(56,217,255,0.18); color: #38D9FF; border-color: #38D9FF; }
+  .pad-mini.stutter-on {
+    background: radial-gradient(circle, #FFEBB4 0%, #FFB020 70%, #5C3A08 100%);
+    color: #1C1102; border-color: #FFD06B; box-shadow: 0 0 8px rgba(255,176,32,0.5);
+  }
+  .dx7-op-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px;
+  }
+  .dx7-op-tile {
+    background: #0C0F14; border: 1px solid rgba(228,234,243,0.18); border-radius: 4px;
+    padding: 5px 7px; cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+  }
+  .dx7-op-tile.carrier { border-color: rgba(56,217,255,0.55); }
+  .dx7-op-tile.modulator { border-color: rgba(255,176,32,0.45); }
+  .dx7-op-tile.off { opacity: 0.42; }
+  .dimmed-ctrl { opacity: 0.38; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>DelugeTheme &amp; Pure-2D Hardware Component Spec (WS1/WS2 Contract)</h1>
+      <div style="font-size:11.5px;color:#8E9BAE;">Exact hex + JUCE <code>0xffRRGGBB</code> constants, all 15 <code>PatchSource</code> colors, and interactive SVG specimens</div>
+    </div>
+    <div class="nav">
+      <a href="index.html">&larr; Hub</a>
+      <a href="deluge-synth-mockup.html">DelugeSynth Mockup</a>
+      <a href="deluge-fx-mockup.html">DelugeFX Mockup</a>
+    </div>
+  </div>
+
+  <!-- 1. SURFACES & HARDWARE TOKENS -->
+  <div class="section">
+    <h2 class="section-title">
+      <span>1. Surface, Silkscreen &amp; Hardware Accent Tokens</span>
+      <span class="mono" style="color:#8E9BAE;">namespace deluge::vst::ui::Theme</span>
+    </h2>
+    <div class="token-grid">
+      <div class="swatch"><div class="chip" style="background:#121417;"></div><div class="swatch-info"><b>Anodized Matte Black</b><code>#121417 &bull; 0xff121417</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#191C21;"></div><div class="swatch-info"><b>Recessed Module Well</b><code>#191C21 &bull; 0xff191C21</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#0C0F14;"></div><div class="swatch-info"><b>Scope Glass</b><code>#0C0F14 &bull; 0xff0C0F14</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#15181D;"></div><div class="swatch-info"><b>Header Bezel</b><code>#15181D &bull; 0xff15181D</code></div></div>
+      <div class="swatch"><div class="chip" style="background:linear-gradient(135deg,#4E311B,#6B4425,#3A2212);"></div><div class="swatch-info"><b>Walnut Side Cheeks (Permanent)</b><code>#4E311B &rarr; #6B4425 &rarr; #3A2212</code></div></div>
+      <div class="swatch"><div class="chip" style="background:rgba(228,234,243,0.28);"></div><div class="swatch-info"><b>Silkscreen Line (1 px)</b><code>rgba(228,234,243,0.28)</code></div></div>
+      <div class="swatch"><div class="chip" style="background:rgba(228,234,243,0.65);"></div><div class="swatch-info"><b>Bracket Corner</b><code>rgba(228,234,243,0.65)</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#FF3B30;"></div><div class="swatch-info"><b>7-Segment Red (Lit / Dim)</b><code>#FF3B30 / #2A1212</code></div></div>
+      <div class="swatch"><div class="chip" style="background:linear-gradient(135deg,#E8CE82,#C8A85A,#8A6D2F);"></div><div class="swatch-info"><b>Brushed Gold Encoder</b><code>#C8A85A / #E8CE82 / #8A6D2F</code></div></div>
+      <div class="swatch"><div class="chip" style="background:linear-gradient(90deg,#FFB020,#FF7A18);"></div><div class="swatch-info"><b>4-LED Encoder Ladder</b><code>#FFB020 / #FF7A18</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#38D9FF;"></div><div class="swatch-info"><b>Silicone Pad Cyan</b><code>#38D9FF &bull; 0xff38D9FF</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#E84CFF;"></div><div class="swatch-info"><b>Silicone Pad Magenta</b><code>#E84CFF &bull; 0xffE84CFF</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#FF4554;"></div><div class="swatch-info"><b>Silicone Pad Red</b><code>#FF4554 &bull; 0xffFF4554</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#3EE089;"></div><div class="swatch-info"><b>Silicone Pad Mint</b><code>#3EE089 &bull; 0xff3EE089</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#F2F6FC;"></div><div class="swatch-info"><b>Silicone Pad White</b><code>#F2F6FC &bull; 0xffF2F6FC</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#FFB020;"></div><div class="swatch-info"><b>Silicone Pad Amber</b><code>#FFB020 &bull; 0xffFFB020</code></div></div>
+    </div>
+  </div>
+
+  <!-- 2. 15 PATCH SOURCES -->
+  <div class="section">
+    <h2 class="section-title">
+      <span>2. All 15 Deluge PatchSources &amp; NI Massive Color Coding</span>
+      <span class="mono" style="color:#8E9BAE;">kNumPatchSources == 15 (LFO1=GLOBAL_1, LFO2=LOCAL_1, LFO3=GLOBAL_2, LFO4=LOCAL_2)</span>
+    </h2>
+    <div class="pill-grid" id="patchSourcePills"></div>
+  </div>
+
+  <!-- 3. INTERACTIVE HARDWARE WIDGET SPECIMENS -->
+  <div class="section">
+    <h2 class="section-title">
+      <span>3. Hardware Widget Specimens (Interactive SVG)</span>
+      <span class="mono" style="color:#8E9BAE;">DelugeKnob &bull; GoldEncoder &bull; RgbPadButton &bull; SevenSegDisplay</span>
+    </h2>
+    <div class="spec-grid">
+      <!-- Standard & Modulated Rotary Knob -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>DelugeKnob + 3 Mod Slots</span>
+          <small id="knobValLabel">65%</small>
+        </div>
+        <div style="display:flex;justify-content:space-around;align-items:center;">
+          <!-- Standard Knob -->
+          <svg id="stdKnobSvg" width="94" height="108" viewBox="0 0 94 108" xmlns="http://www.w3.org/2000/svg">
+            <text x="47" y="11" text-anchor="middle" fill="#8E9BAE" font-size="9" font-weight="700" letter-spacing="1">STANDARD</text>
+            <circle cx="47" cy="52" r="24" fill="#1E232B" stroke="#384254" stroke-width="1.5"/>
+            <path d="M 27.9 71.1 A 27 27 0 1 1 66.1 71.1" fill="none" stroke="#2D3542" stroke-width="3" stroke-linecap="round"/>
+            <path id="stdKnobArc" d="" fill="none" stroke="#38D9FF" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="47" cy="52" r="19" fill="#252B35" stroke="rgba(228,234,243,0.18)" stroke-width="1"/>
+            <line id="stdKnobPtr" x1="47" y1="52" x2="47" y2="35" stroke="#F2F6FC" stroke-width="2.4" stroke-linecap="round"/>
+            <rect x="20" y="85" width="54" height="16" rx="3" fill="#0C0F14" stroke="rgba(228,234,243,0.2)"/>
+            <text id="stdKnobTxt" x="47" y="96" text-anchor="middle" fill="#E4EAF3" font-family="monospace" font-size="10">0.65</text>
+          </svg>
+          <!-- Modulated Knob (Massive 3 slots + colored arcs) -->
+          <svg id="modKnobSvg" width="124" height="114" viewBox="0 0 124 114" xmlns="http://www.w3.org/2000/svg">
+            <text x="62" y="11" text-anchor="middle" fill="#E4EAF3" font-size="9" font-weight="700" letter-spacing="1">LPF FREQ (MOD)</text>
+            <path d="M 43.6 70.4 A 26 26 0 1 1 80.4 70.4" fill="none" stroke="#252B35" stroke-width="3.2" stroke-linecap="round"/>
+            <!-- Outer Mod Arcs -->
+            <path id="modArc1" d="" fill="none" stroke="#3BA4FF" stroke-width="2.6" stroke-linecap="round"/>
+            <path id="modArc2" d="" fill="none" stroke="#4CD964" stroke-width="2.6" stroke-linecap="round"/>
+            <path id="modArc3" d="" fill="none" stroke="#FFB830" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- Main Ring -->
+            <path id="modKnobArc" d="" fill="none" stroke="#38D9FF" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="62" cy="52" r="20" fill="#252B35" stroke="rgba(228,234,243,0.22)" stroke-width="1"/>
+            <line id="modKnobPtr" x1="62" y1="52" x2="62" y2="34" stroke="#F2F6FC" stroke-width="2.4" stroke-linecap="round"/>
+            <!-- 3 Massive Mod Slots -->
+            <g font-family="monospace" font-size="9" font-weight="700" text-anchor="middle">
+              <rect x="13" y="88" width="30" height="16" rx="2.5" fill="#0C0F14" stroke="#3BA4FF"/>
+              <text x="28" y="99" fill="#3BA4FF">1 E2</text>
+              <rect x="47" y="88" width="30" height="16" rx="2.5" fill="#0C0F14" stroke="#4CD964"/>
+              <text x="62" y="99" fill="#4CD964">2 L1</text>
+              <rect x="81" y="88" width="30" height="16" rx="2.5" fill="#0C0F14" stroke="#FFB830"/>
+              <text x="96" y="99" fill="#FFB830">3 VL</text>
+            </g>
+          </svg>
+        </div>
+        <div class="ctrls">
+          <label style="font-size:11px;color:#8E9BAE;">Value</label>
+          <input id="knobRange" type="range" min="0" max="100" value="65" style="flex:1;">
+        </div>
+      </div>
+
+      <!-- Brushed Gold Encoder + 4-LED Ladder -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>GoldEncoder + 4-LED Ladder</span>
+          <small id="goldValLabel">0.0 dB</small>
+        </div>
+        <div style="display:flex;justify-content:center;padding:4px 0;">
+          <svg width="160" height="106" viewBox="0 0 160 106" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="goldGrad" cx="38%" cy="32%" r="70%">
+                <stop offset="0%" stop-color="#F5DF9D"/>
+                <stop offset="52%" stop-color="#C8A85A"/>
+                <stop offset="100%" stop-color="#765B23"/>
+              </radialGradient>
+            </defs>
+            <!-- 4-LED vertical ladder -->
+            <g id="goldLeds">
+              <rect x="26" y="20" width="10" height="10" rx="2" fill="#2A1A0B" stroke="#4B3219"/>
+              <rect x="26" y="34" width="10" height="10" rx="2" fill="#2A1A0B" stroke="#4B3219"/>
+              <rect x="26" y="48" width="10" height="10" rx="2" fill="#FFB020" stroke="#FFD27A"/>
+              <rect x="26" y="62" width="10" height="10" rx="2" fill="#FF7A18" stroke="#FFB470"/>
+            </g>
+            <!-- Gold Knob -->
+            <circle cx="88" cy="46" r="30" fill="#0E1116" stroke="rgba(232,206,130,0.35)" stroke-width="1.2"/>
+            <circle cx="88" cy="46" r="25" fill="url(#goldGrad)" stroke="#E8CE82" stroke-width="1"/>
+            <circle cx="88" cy="46" r="19" fill="none" stroke="rgba(58,34,18,0.4)" stroke-width="1" stroke-dasharray="3 2"/>
+            <line id="goldPtr" x1="88" y1="46" x2="88" y2="24" stroke="#1E1407" stroke-width="2.8" stroke-linecap="round"/>
+            <text x="88" y="94" text-anchor="middle" fill="#E8CE82" font-family="monospace" font-size="10.5" font-weight="700" id="goldDbText">POST LEVEL: 0.0 dB</text>
+          </svg>
+        </div>
+        <div class="ctrls">
+          <label style="font-size:11px;color:#8E9BAE;">Post Level</label>
+          <input id="goldRange" type="range" min="-24" max="12" step="0.5" value="0" style="flex:1;">
+        </div>
+      </div>
+
+      <!-- Backlit RGB Silicone Pad States -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>RgbPadButton States</span>
+          <small>Click to toggle</small>
+        </div>
+        <div class="pad-row" id="padRow">
+          <button class="pad-btn" data-color="off">OFF<span>0</span></button>
+          <button class="pad-btn lit-cyan" data-color="cyan">CYAN<span>+MOD</span></button>
+          <button class="pad-btn lit-magenta" data-color="magenta">MAG<span>-MOD</span></button>
+          <button class="pad-btn lit-red" data-color="red">RED<span>BYP</span></button>
+          <button class="pad-btn lit-amber" data-color="amber">AMB<span>HOLD</span></button>
+          <button class="pad-btn lit-mint" data-color="mint">MINT<span>ON</span></button>
+          <button class="pad-btn lit-white" data-color="white">WHT<span>VEL</span></button>
+        </div>
+        <div class="ctrls" style="justify-content:space-between;">
+          <span style="font-size:11px;color:#8E9BAE;">Frosted translucent dome + concentric alpha glow (no DropShadow)</span>
+        </div>
+      </div>
+
+      <!-- 4-Digit Red 7-Segment Vector Display -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>SevenSegDisplay (Vector LED)</span>
+          <small>4-digit / 6-digit</small>
+        </div>
+        <div style="display:flex;justify-content:center;padding:6px 0;">
+          <svg id="sevenSegSvg" width="236" height="86" viewBox="0 0 236 86" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="232" height="82" rx="6" fill="#090B0E" stroke="rgba(228,234,243,0.28)"/>
+            <rect x="8" y="8" width="220" height="70" rx="4" fill="#120708"/>
+            <g id="segDigits"></g>
+          </svg>
+        </div>
+        <div class="ctrls">
+          <button class="btn" onclick="setSegText('0128')">0128</button>
+          <button class="btn" onclick="setSegText('V004')">V004</button>
+          <button class="btn" onclick="setSegText('8888')">8888</button>
+          <button class="btn" onclick="setSegText('-12.5')">-12.5</button>
+          <button class="btn" onclick="setSegText('C1.30')">C1.30</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. PURE-2D VECTOR SCOPES (WS2) -->
+  <div class="section">
+    <h2 class="section-title">
+      <span>4. Pure-2D Vector Scope Specimens (WS2 Contract)</span>
+      <span class="mono" style="color:#8E9BAE;">&le; 128 path vertices &bull; zero OpenGL &bull; zero DropShadow</span>
+    </h2>
+    <div class="scope-grid">
+      <!-- OscWaveDisplay -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>OscWaveDisplay</span>
+          <small id="oscScopeMeta">Saw &bull; PW 0.50 &bull; Fold 0.20</small>
+        </div>
+        <svg id="oscScopeSvg" width="100%" height="145" viewBox="0 0 460 145" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.2);border-radius:4px;">
+          <line x1="0" y1="72.5" x2="460" y2="72.5" stroke="rgba(228,234,243,0.12)" stroke-dasharray="4 4"/>
+          <line x1="230" y1="0" x2="230" y2="145" stroke="rgba(228,234,243,0.10)" stroke-dasharray="4 4"/>
+          <path id="oscScopeFill" d="" fill="rgba(56,217,255,0.12)"/>
+          <path id="oscScopePath" d="" fill="none" stroke="#38D9FF" stroke-width="2.2" stroke-linejoin="round"/>
+        </svg>
+        <div class="ctrls">
+          <select class="sel" id="oscTypeSel">
+            <option value="saw">Saw</option>
+            <option value="square">Square (PW)</option>
+            <option value="sine">Sine</option>
+            <option value="tri">Triangle</option>
+            <option value="fm">FM Carrier</option>
+            <option value="dx7">DX7 (6-Op FM)</option>
+          </select>
+          <label style="font-size:11px;color:#8E9BAE;">PW</label>
+          <input id="oscPwRange" type="range" min="0.1" max="0.9" step="0.02" value="0.5" style="width:90px;">
+          <label style="font-size:11px;color:#8E9BAE;">Fold</label>
+          <input id="oscFoldRange" type="range" min="0" max="1" step="0.05" value="0.2" style="width:90px;">
+        </div>
+      </div>
+
+      <!-- FilterCurveDisplay -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>FilterCurveDisplay (Dual LPF + HPF)</span>
+          <small id="fltScopeMeta">LPF 24dB &bull; HPF Ladder</small>
+        </div>
+        <svg id="fltScopeSvg" width="100%" height="145" viewBox="0 0 460 145" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.2);border-radius:4px;">
+          <line x1="0" y1="58" x2="460" y2="58" stroke="rgba(228,234,243,0.15)" stroke-dasharray="3 3"/>
+          <path id="fltScopeFill" d="" fill="rgba(56,217,255,0.12)"/>
+          <path id="fltScopePath" d="" fill="none" stroke="#38D9FF" stroke-width="2.2"/>
+          <circle id="fltHpfDot" cx="76" cy="58" r="6" fill="#E84CFF" stroke="#FFFFFF" stroke-width="1.5"/>
+          <circle id="fltLpfDot" cx="300" cy="40" r="6" fill="#38D9FF" stroke="#FFFFFF" stroke-width="1.5"/>
+        </svg>
+        <div class="ctrls">
+          <label style="font-size:11px;color:#E84CFF;">HPF</label>
+          <input id="fltHpfRange" type="range" min="0" max="0.85" step="0.02" value="0.16" style="width:105px;">
+          <label style="font-size:11px;color:#38D9FF;">LPF</label>
+          <input id="fltLpfRange" type="range" min="0.15" max="1" step="0.02" value="0.65" style="width:105px;">
+          <label style="font-size:11px;color:#8E9BAE;">Res</label>
+          <input id="fltResRange" type="range" min="0" max="0.9" step="0.02" value="0.35" style="width:85px;">
+        </div>
+      </div>
+
+      <!-- EnvelopeGraph -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>EnvelopeGraph (ADSR)</span>
+          <small id="envScopeMeta">A 0.14 &bull; D 0.25 &bull; S 0.55 &bull; R 0.65</small>
+        </div>
+        <svg id="envScopeSvg" width="100%" height="145" viewBox="0 0 460 145" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.2);border-radius:4px;">
+          <path id="envScopeFill" d="" fill="rgba(59,164,255,0.15)"/>
+          <path id="envScopePath" d="" fill="none" stroke="#3BA4FF" stroke-width="2.3" stroke-linejoin="round"/>
+          <circle id="envPtA" cx="80" cy="18" r="5" fill="#3BA4FF" stroke="#FFF" stroke-width="1.5"/>
+          <circle id="envPtD" cx="180" cy="65" r="5" fill="#3BA4FF" stroke="#FFF" stroke-width="1.5"/>
+          <circle id="envPtR" cx="380" cy="128" r="5" fill="#3BA4FF" stroke="#FFF" stroke-width="1.5"/>
+        </svg>
+        <div class="ctrls">
+          <label style="font-size:11px;color:#8E9BAE;">A</label><input id="envA" type="range" min="0.02" max="0.9" step="0.02" value="0.18" style="width:74px;">
+          <label style="font-size:11px;color:#8E9BAE;">D</label><input id="envD" type="range" min="0.05" max="0.9" step="0.02" value="0.30" style="width:74px;">
+          <label style="font-size:11px;color:#8E9BAE;">S</label><input id="envS" type="range" min="0" max="1" step="0.02" value="0.55" style="width:74px;">
+          <label style="font-size:11px;color:#8E9BAE;">R</label><input id="envR" type="range" min="0.05" max="0.9" step="0.02" value="0.50" style="width:74px;">
+        </div>
+      </div>
+
+      <!-- LfoGraph -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <span>LfoGraph (All 7 Deluge LFO Shapes)</span>
+          <small id="lfoScopeMeta">Triangle</small>
+        </div>
+        <svg id="lfoScopeSvg" width="100%" height="145" viewBox="0 0 460 145" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.2);border-radius:4px;">
+          <line x1="0" y1="72.5" x2="460" y2="72.5" stroke="rgba(228,234,243,0.12)" stroke-dasharray="4 4"/>
+          <path id="lfoScopeFill" d="" fill="rgba(76,217,100,0.14)"/>
+          <path id="lfoScopePath" d="" fill="none" stroke="#4CD964" stroke-width="2.2" stroke-linejoin="round"/>
+          <line x1="165" y1="10" x2="165" y2="135" stroke="rgba(164,240,66,0.65)" stroke-width="1.5" stroke-dasharray="3 2"/>
+        </svg>
+        <div class="ctrls">
+          <select class="sel" id="lfoTypeSel">
+            <option value="sine">Sine</option>
+            <option value="tri" selected>Triangle</option>
+            <option value="square">Square</option>
+            <option value="saw">Saw</option>
+            <option value="sh">S&amp;H</option>
+            <option value="rwalk">Random Walk</option>
+            <option value="warbler">Warbler</option>
+          </select>
+          <span style="font-size:11px;color:#8E9BAE;">Includes live phase cursor when patched</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. DX7 6-OP & HARDWARE-FAITHFUL FX STAGE SPECIMENS -->
+  <div class="section">
+    <h2 class="section-title">
+      <span>5. DX7 6-Op Algorithm Scope &amp; Hardware-Faithful FX Stage Specimens</span>
+      <span class="mono" style="color:#8E9BAE;">OscType::DX7 &bull; Separated COMPRESSOR &amp; SIDECHAIN DUCK &bull; Spelled-Out Controls</span>
+    </h2>
+    <div class="spec-grid">
+      <!-- DX7 6-Operator Algorithm Scope Specimen -->
+      <div class="spec-box" style="grid-column: span 2;">
+        <div class="spec-head">
+          <span>Dx7AlgorithmScope (OscType::DX7 &bull; Subtractive / RingMod)</span>
+          <small id="dx7SpecMeta">ALG #1 &bull; FB 5 &bull; Engine: Auto</small>
+        </div>
+        <svg id="dx7SpecSvg" width="100%" height="126" viewBox="0 0 560 126" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.2);border-radius:4px;"></svg>
+        <div class="dx7-op-grid" id="dx7SpecOps"></div>
+        <div class="ctrls" style="justify-content:space-between;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="font-size:11px;color:#8E9BAE;">Algorithm</label>
+            <select class="sel" id="dx7AlgSel">
+              <option value="1" selected>Alg #1 (2-Stack: 6&#8594;5&#8594;4&#8594;3 &amp; 2&#8594;1)</option>
+              <option value="5">Alg #5 (3&times;2 Parallel Stacks)</option>
+              <option value="18">Alg #18 (3-Mod Tree &#8594; OP1)</option>
+              <option value="32">Alg #32 (6 Parallel Carriers)</option>
+            </select>
+            <label style="font-size:11px;color:#8E9BAE;">Engine</label>
+            <select class="sel" id="dx7EngSel">
+              <option selected>Auto</option><option>Modern</option><option>MkI</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="mono dimmed-ctrl" style="font-size:10px;border:1px solid rgba(228,234,243,0.25);padding:2px 6px;border-radius:3px;">Wave: N/A in DX7</span>
+            <span class="mono" style="font-size:10px;color:#FFB020;border:1px solid rgba(255,176,32,0.5);padding:2px 6px;border-radius:3px;">Pulse Width &rarr; AMP MOD</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Separated COMPRESSOR Stage Card -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <div style="display:flex;align-items:center;gap:6px;"><span class="stage-led" onclick="this.classList.toggle('off')"></span><span>9. COMPRESSOR</span></div>
+          <small>RMS BUS (SEPARATED)</small>
+        </div>
+        <svg width="100%" height="64" viewBox="0 0 240 64" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+          <rect x="8" y="10" width="224" height="9" rx="2" fill="#1A1F28"/>
+          <rect x="148" y="10" width="84" height="9" rx="2" fill="#FFB020"/>
+          <text x="10" y="32" fill="#8E9BAE" font-family="monospace" font-size="9">GR -3.2 dB (THRESHOLD 0 = OFF)</text>
+          <path d="M 10 56 L 124 30 L 230 22" fill="none" stroke="#3EE089" stroke-width="1.8"/>
+        </svg>
+        <div class="ctrls" style="justify-content:space-between;">
+          <span class="mono" style="font-size:10px;color:#CBD5E4;">THRESHOLD &bull; RATIO &bull; ATTACK</span>
+          <span class="mono" style="font-size:10px;color:#8E9BAE;">RELEASE &bull; COMP HPF &bull; BLEND</span>
+        </div>
+      </div>
+
+      <!-- Separated SIDECHAIN DUCK Stage Card -->
+      <div class="spec-box">
+        <div class="spec-head">
+          <div style="display:flex;align-items:center;gap:6px;"><span class="stage-led" onclick="this.classList.toggle('off')"></span><span>10. SIDECHAIN DUCK</span></div>
+          <small>ENVELOPE (SEPARATED)</small>
+        </div>
+        <svg width="100%" height="64" viewBox="0 0 240 64" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+          <path d="M 8 56 Q 38 56 62 24 Q 100 24 122 56 Q 156 56 180 24 Q 214 24 232 54" fill="rgba(232,76,255,0.12)" stroke="#E84CFF" stroke-width="1.8"/>
+        </svg>
+        <div class="ctrls" style="justify-content:space-between;">
+          <span class="mono" style="font-size:10px;color:#CBD5E4;">DUCK &bull; SHAPE &bull; SYNC</span>
+          <span class="mono" style="font-size:10px;color:#8E9BAE;">1/4 &bull; EVEN / TRIPLET / DOTTED</span>
+        </div>
+      </div>
+
+      <!-- Spelled-Out FX Stage Controls Specimen -->
+      <div class="spec-box" style="grid-column: span 2;">
+        <div class="spec-head">
+          <span>Spelled-Out FX &amp; Header Control Labels (Synth/FX Parity)</span>
+          <small>Zero cryptic abbreviations</small>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;">
+          <button class="pad-mini on" onclick="this.classList.toggle('on')">PING-PONG</button>
+          <button class="pad-mini" onclick="this.classList.toggle('on')">ANALOG</button>
+          <button class="pad-mini stutter-on" onclick="this.classList.toggle('stutter-on')">STUTTER (HOLD)</button>
+          <button class="pad-mini on" onclick="this.classList.toggle('on')">QUANTIZED</button>
+          <button class="pad-mini" onclick="this.classList.toggle('on')">REVERSE</button>
+          <span class="mono" style="font-size:10.5px;padding:3px 8px;border-radius:3px;background:#0C0F14;border:1px solid rgba(56,217,255,0.4);color:#38D9FF;">POST LEVEL</span>
+          <span class="mono" style="font-size:10.5px;padding:3px 8px;border-radius:3px;background:#0C0F14;border:1px solid rgba(228,234,243,0.28);color:#E4EAF3;">REVERB</span>
+          <span class="mono" style="font-size:10.5px;padding:3px 8px;border-radius:3px;background:#0C0F14;border:1px solid rgba(228,234,243,0.28);color:#E4EAF3;">DRIVE &amp; FOLD (WAVEFOLD / SATURATION)</span>
+        </div>
+        <div class="ctrls" style="justify-content:space-between;">
+          <span style="font-size:11px;color:#8E9BAE;">Shared hardware-faithful 2&times;5 stage labels across <b>DelugeFX</b> and <b>DelugeSynth</b> <code>FX</code> tab</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const SOURCES = [
+    { id: "ENV1", engine: "ENVELOPE_0", color: "#3BA4FF", group: "ENV" },
+    { id: "ENV2", engine: "ENVELOPE_1", color: "#5AC8FA", group: "ENV" },
+    { id: "ENV3", engine: "ENVELOPE_2", color: "#3BA4FF", group: "ENV" },
+    { id: "ENV4", engine: "ENVELOPE_3", color: "#5AC8FA", group: "ENV" },
+    { id: "LFO1", engine: "LFO_GLOBAL_1", color: "#4CD964", group: "LFO" },
+    { id: "LFO2", engine: "LFO_LOCAL_1", color: "#A4F042", group: "LFO" },
+    { id: "LFO3", engine: "LFO_GLOBAL_2", color: "#4CD964", group: "LFO" },
+    { id: "LFO4", engine: "LFO_LOCAL_2", color: "#A4F042", group: "LFO" },
+    { id: "VEL",  engine: "VELOCITY",     color: "#FFB830", group: "PERF" },
+    { id: "NOTE", engine: "NOTE",         color: "#FFB830", group: "PERF" },
+    { id: "AT",   engine: "AFTERTOUCH",   color: "#FFB830", group: "PERF" },
+    { id: "X",    engine: "X",            color: "#FFB830", group: "PERF" },
+    { id: "Y",    engine: "Y",            color: "#FFB830", group: "PERF" },
+    { id: "SC",   engine: "SIDECHAIN",    color: "#E84CFF", group: "UTIL" },
+    { id: "RND",  engine: "RANDOM",       color: "#E84CFF", group: "UTIL" }
+  ];
+  const pillBox = document.getElementById("patchSourcePills");
+  SOURCES.forEach(s => {
+    const el = document.createElement("div");
+    el.className = "mod-pill";
+    el.style.borderColor = s.color;
+    el.innerHTML = `<span style="color:${s.color}">&#10010;</span><span style="color:#E4EAF3">${s.id}</span><span style="color:#8E9BAE;font-weight:400;font-size:9.5px">${s.engine}</span>`;
+    pillBox.appendChild(el);
+  });
+
+  function polar(cx, cy, r, deg) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+  function arcPath(cx, cy, r, a0, a1) {
+    if (Math.abs(a1 - a0) < 0.5) return "";
+    const [x0, y0] = polar(cx, cy, r, a0);
+    const [x1, y1] = polar(cx, cy, r, a1);
+    const sweep = a1 > a0 ? 1 : 0;
+    const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+    return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${large} ${sweep} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+
+  function updateKnobs(pct) {
+    const t = pct / 100;
+    const aStart = -135, aEnd = 135;
+    const aNow = aStart + t * (aEnd - aStart);
+    document.getElementById("knobValLabel").textContent = pct + "%";
+    document.getElementById("stdKnobTxt").textContent = t.toFixed(2);
+    document.getElementById("stdKnobArc").setAttribute("d", arcPath(47, 52, 27, aStart, aNow));
+    const [px, py] = polar(47, 52, 17, aNow);
+    const p1 = document.getElementById("stdKnobPtr");
+    p1.setAttribute("x2", px.toFixed(1)); p1.setAttribute("y2", py.toFixed(1));
+
+    document.getElementById("modKnobArc").setAttribute("d", arcPath(62, 52, 26, aStart, aNow));
+    const [mx, my] = polar(62, 52, 18, aNow);
+    const p2 = document.getElementById("modKnobPtr");
+    p2.setAttribute("x2", mx.toFixed(1)); p2.setAttribute("y2", my.toFixed(1));
+    document.getElementById("modArc1").setAttribute("d", arcPath(62, 52, 31, aNow, Math.min(aEnd, aNow + 48)));
+    document.getElementById("modArc2").setAttribute("d", arcPath(62, 52, 35, Math.max(aStart, aNow - 32), Math.min(aEnd, aNow + 32)));
+    document.getElementById("modArc3").setAttribute("d", arcPath(62, 52, 39, aNow, Math.min(aEnd, aNow + 22)));
+  }
+  document.getElementById("knobRange").addEventListener("input", e => updateKnobs(+e.target.value));
+  updateKnobs(65);
+
+  function updateGold(db) {
+    const t = (db + 24) / 36;
+    const a = -135 + t * 270;
+    document.getElementById("goldValLabel").textContent = (db >= 0 ? "+" : "") + db.toFixed(1) + " dB";
+    document.getElementById("goldDbText").textContent = "POST LEVEL: " + (db >= 0 ? "+" : "") + db.toFixed(1) + " dB";
+    const [gx, gy] = polar(88, 46, 22, a);
+    const gp = document.getElementById("goldPtr");
+    gp.setAttribute("x2", gx.toFixed(1)); gp.setAttribute("y2", gy.toFixed(1));
+    const leds = document.getElementById("goldLeds").querySelectorAll("rect");
+    const litCount = Math.round(t * 4);
+    leds.forEach((r, idx) => {
+      const rank = 4 - idx;
+      if (rank <= litCount) {
+        r.setAttribute("fill", rank === 4 ? "#FF7A18" : "#FFB020");
+        r.setAttribute("stroke", "#FFD27A");
+      } else {
+        r.setAttribute("fill", "#2A1A0B");
+        r.setAttribute("stroke", "#4B3219");
+      }
+    });
+  }
+  document.getElementById("goldRange").addEventListener("input", e => updateGold(parseFloat(e.target.value)));
+  updateGold(0);
+
+  document.getElementById("padRow").addEventListener("click", e => {
+    const btn = e.target.closest(".pad-btn");
+    if (!btn) return;
+    const classes = ["lit-cyan","lit-magenta","lit-red","lit-amber","lit-mint","lit-white"];
+    const cur = classes.find(c => btn.classList.contains(c));
+    if (cur) {
+      btn.dataset.saved = cur;
+      btn.classList.remove(cur);
+    } else {
+      btn.classList.add(btn.dataset.saved || "lit-cyan");
+    }
+  });
+
+  // 7-segment vector renderer
+  const SEG_MAP = {
+    "0":"abcdef","1":"bc","2":"abged","3":"abgcd","4":"fgbc",
+    "5":"afgcd","6":"afedcg","7":"abc","8":"abcdefg","9":"abcfgd",
+    "-":"g","V":"fedcb","C":"afed"," ":"", ".":"dp"
+  };
+  window.setSegText = function(str) {
+    const g = document.getElementById("segDigits");
+    g.innerHTML = "";
+    const tokens = [];
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === "." && tokens.length > 0) {
+        tokens[tokens.length - 1].dp = true;
+      } else {
+        tokens.push({ ch: str[i].toUpperCase(), dp: false });
+      }
+    }
+    while (tokens.length < 4) tokens.unshift({ ch: " ", dp: false });
+    const slice = tokens.slice(-4);
+    slice.forEach((tok, idx) => {
+      const ox = 20 + idx * 51;
+      const oy = 14;
+      const on = SEG_MAP[tok.ch] || "";
+      const segs = {
+        a: `M ${ox+5} ${oy} L ${ox+31} ${oy} L ${ox+27} ${oy+5} L ${ox+9} ${oy+5} Z`,
+        b: `M ${ox+33} ${oy+2} L ${ox+33} ${oy+26} L ${ox+28} ${oy+22} L ${ox+28} ${oy+6} Z`,
+        c: `M ${ox+33} ${oy+30} L ${ox+33} ${oy+54} L ${ox+28} ${oy+50} L ${ox+28} ${oy+34} Z`,
+        d: `M ${ox+5} ${oy+56} L ${ox+31} ${oy+56} L ${ox+27} ${oy+51} L ${ox+9} ${oy+51} Z`,
+        e: `M ${ox+3} ${oy+30} L ${ox+8} ${oy+34} L ${ox+8} ${oy+50} L ${ox+3} ${oy+54} Z`,
+        f: `M ${ox+3} ${oy+2} L ${ox+8} ${oy+6} L ${ox+8} ${oy+22} L ${ox+3} ${oy+26} Z`,
+        g: `M ${ox+6} ${oy+28} L ${ox+10} ${oy+25} L ${ox+26} ${oy+25} L ${ox+30} ${oy+28} L ${ox+26} ${oy+31} L ${ox+10} ${oy+31} Z`
+      };
+      for (const k of Object.keys(segs)) {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", segs[k]);
+        p.setAttribute("fill", on.includes(k) ? "#FF3B30" : "#2A1212");
+        g.appendChild(p);
+      }
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", String(ox + 40));
+      dot.setAttribute("cy", String(oy + 53));
+      dot.setAttribute("r", "2.8");
+      dot.setAttribute("fill", tok.dp ? "#FF3B30" : "#2A1212");
+      g.appendChild(dot);
+    });
+  };
+  setSegText("V004");
+
+  // Osc Scope
+  function drawOsc() {
+    const type = document.getElementById("oscTypeSel").value;
+    const pw = parseFloat(document.getElementById("oscPwRange").value);
+    const fold = parseFloat(document.getElementById("oscFoldRange").value);
+    document.getElementById("oscScopeMeta").textContent = `${type.toUpperCase()} • PW ${pw.toFixed(2)} • Fold ${fold.toFixed(2)}`;
+    const N = 120;
+    let d = "";
+    for (let i = 0; i <= N; i++) {
+      const ph = (i / N) * 2; // 2 cycles
+      const p = ph % 1;
+      let y = 0;
+      if (type === "sine") y = Math.sin(p * Math.PI * 2);
+      else if (type === "tri") y = 1 - 4 * Math.abs(p - 0.5);
+      else if (type === "square") y = p < pw ? 0.9 : -0.9;
+      else if (type === "saw") y = 1 - 2 * p;
+      else if (type === "dx7") y = 0.62 * Math.sin(p * Math.PI * 2 + 1.5 * Math.sin(p * Math.PI * 6)) + 0.35 * Math.sin(p * Math.PI * 4 + 0.9 * Math.sin(p * Math.PI * 10));
+      else y = Math.sin(p * Math.PI * 2 + 1.8 * Math.sin(p * Math.PI * 4));
+      if (fold > 0.01) {
+        y = Math.sin(y * (1 + fold * 3.5));
+      }
+      const sx = (i / N) * 460;
+      const sy = 72.5 - y * 52;
+      d += (i === 0 ? "M " : " L ") + sx.toFixed(1) + " " + sy.toFixed(1);
+    }
+    document.getElementById("oscScopePath").setAttribute("d", d);
+    document.getElementById("oscScopeFill").setAttribute("d", d + " L 460 145 L 0 145 Z");
+  }
+  ["oscTypeSel","oscPwRange","oscFoldRange"].forEach(id => document.getElementById(id).addEventListener("input", drawOsc));
+  drawOsc();
+
+  // Filter Scope
+  function drawFilter() {
+    const hpf = parseFloat(document.getElementById("fltHpfRange").value);
+    const lpf = parseFloat(document.getElementById("fltLpfRange").value);
+    const res = parseFloat(document.getElementById("fltResRange").value);
+    const hpfX = 20 + hpf * 420;
+    const lpfX = 20 + lpf * 420;
+    let d = "";
+    for (let i = 0; i <= 115; i++) {
+      const u = i / 115;
+      const x = u * 460;
+      const hpDb = x < hpfX ? -24 * Math.pow((hpfX - x) / Math.max(40, hpfX), 1.6) : 0;
+      const lpDb = x > lpfX ? -28 * Math.pow((x - lpfX) / Math.max(40, 460 - lpfX), 1.6) : 0;
+      const resPeak = res * 13 * Math.exp(-Math.pow((x - lpfX) / 22, 2));
+      const db = Math.max(-24, Math.min(16, hpDb + lpDb + resPeak));
+      const y = 58 - db * 2.5;
+      d += (i === 0 ? "M " : " L ") + x.toFixed(1) + " " + y.toFixed(1);
+    }
+    document.getElementById("fltScopePath").setAttribute("d", d);
+    document.getElementById("fltScopeFill").setAttribute("d", d + " L 460 145 L 0 145 Z");
+    document.getElementById("fltHpfDot").setAttribute("cx", hpfX.toFixed(1));
+    document.getElementById("fltLpfDot").setAttribute("cx", lpfX.toFixed(1));
+    document.getElementById("fltLpfDot").setAttribute("cy", (58 - res * 13 * 2.5).toFixed(1));
+  }
+  ["fltHpfRange","fltLpfRange","fltResRange"].forEach(id => document.getElementById(id).addEventListener("input", drawFilter));
+  drawFilter();
+
+  // Envelope Scope
+  function drawEnv() {
+    const a = parseFloat(document.getElementById("envA").value);
+    const d = parseFloat(document.getElementById("envD").value);
+    const s = parseFloat(document.getElementById("envS").value);
+    const r = parseFloat(document.getElementById("envR").value);
+    document.getElementById("envScopeMeta").textContent = `A ${a.toFixed(2)} • D ${d.toFixed(2)} • S ${s.toFixed(2)} • R ${r.toFixed(2)}`;
+    const x0 = 14, yBot = 130, yTop = 18;
+    const ax = x0 + a * 120;
+    const dx = ax + d * 120;
+    const sy = yBot - s * (yBot - yTop);
+    const sx = Math.max(dx + 40, 320);
+    const rx = Math.min(448, sx + r * 120);
+    const path = `M ${x0} ${yBot} Q ${(x0+ax)*0.5} ${yTop+18} ${ax.toFixed(1)} ${yTop} Q ${(ax+dx)*0.5} ${sy} ${dx.toFixed(1)} ${sy.toFixed(1)} L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${(sx+rx)*0.5} ${yBot-4} ${rx.toFixed(1)} ${yBot}`;
+    document.getElementById("envScopePath").setAttribute("d", path);
+    document.getElementById("envScopeFill").setAttribute("d", path + ` L ${x0} ${yBot} Z`);
+    document.getElementById("envPtA").setAttribute("cx", ax.toFixed(1)); document.getElementById("envPtA").setAttribute("cy", yTop);
+    document.getElementById("envPtD").setAttribute("cx", dx.toFixed(1)); document.getElementById("envPtD").setAttribute("cy", sy.toFixed(1));
+    document.getElementById("envPtR").setAttribute("cx", rx.toFixed(1)); document.getElementById("envPtR").setAttribute("cy", yBot);
+  }
+  ["envA","envD","envS","envR"].forEach(id => document.getElementById(id).addEventListener("input", drawEnv));
+  drawEnv();
+
+  // LFO Scope
+  function drawLfo() {
+    const t = document.getElementById("lfoTypeSel").value;
+    document.getElementById("lfoScopeMeta").textContent = t.toUpperCase();
+    const N = 96;
+    const shVals = [0.6, -0.4, 0.85, -0.7, 0.25, -0.2, 0.9, -0.85];
+    const rwVals = [0.1, 0.35, 0.2, 0.55, 0.4, 0.05, -0.35, -0.15];
+    let d = "";
+    for (let i = 0; i <= N; i++) {
+      const ph = (i / N) * 2;
+      const p = ph % 1;
+      let y = 0;
+      if (t === "sine") y = Math.sin(p * Math.PI * 2);
+      else if (t === "tri") y = 1 - 4 * Math.abs(p - 0.5);
+      else if (t === "square") y = p < 0.5 ? 0.85 : -0.85;
+      else if (t === "saw") y = 1 - 2 * p;
+      else if (t === "sh") y = shVals[Math.min(7, Math.floor((i / N) * 8))];
+      else if (t === "rwalk") y = rwVals[Math.min(7, Math.floor((i / N) * 8))];
+      else y = 0.65 * Math.sin(p * Math.PI * 2) + 0.35 * Math.sin(p * Math.PI * 6);
+      const sx = (i / N) * 460;
+      const sy = 72.5 - y * 50;
+      d += (i === 0 ? "M " : " L ") + sx.toFixed(1) + " " + sy.toFixed(1);
+    }
+    document.getElementById("lfoScopePath").setAttribute("d", d);
+    document.getElementById("lfoScopeFill").setAttribute("d", d + " L 460 145 L 0 145 Z");
+  }
+  document.getElementById("lfoTypeSel").addEventListener("change", drawLfo);
+  drawLfo();
+
+  // DX7 6-Op Algorithm & Operator Scope Specimen
+  const DX7_ALGS = {
+    1:  { ops: [[6,270,22,0,1],[5,270,58,0,0],[4,270,94,0,0],[3,190,94,1,0],[2,110,58,0,0],[1,110,94,1,0]], edges: [[6,5],[5,4],[4,3],[2,1]], fb: 6 },
+    5:  { ops: [[6,370,38,0,1],[5,370,90,1,0],[4,250,38,0,0],[3,250,90,1,0],[2,130,38,0,0],[1,130,90,1,0]], edges: [[6,5],[4,3],[2,1]], fb: 6 },
+    18: { ops: [[6,380,24,0,0],[5,380,62,0,0],[4,380,98,0,0],[3,260,62,0,1],[2,140,62,0,0],[1,260,98,1,0]], edges: [[6,5],[5,4],[4,1],[3,1],[2,1]], fb: 3 },
+    32: { ops: [[6,440,64,1,1],[5,368,64,1,0],[4,296,64,1,0],[3,224,64,1,0],[2,152,64,1,0],[1,80,64,1,0]], edges: [], fb: 6 }
+  };
+  const dx7OpState = [
+    { op: 1, ratio: "1.00", lvl: 99, on: true, carrier: true },
+    { op: 2, ratio: "2.00", lvl: 82, on: true, carrier: false },
+    { op: 3, ratio: "1.00", lvl: 94, on: true, carrier: true },
+    { op: 4, ratio: "3.00", lvl: 76, on: true, carrier: false },
+    { op: 5, ratio: "1.00", lvl: 68, on: true, carrier: false },
+    { op: 6, ratio: "7.00", lvl: 58, on: true, carrier: false }
+  ];
+  function renderDx7Specimen() {
+    const algId = parseInt(document.getElementById("dx7AlgSel").value, 10);
+    const eng = document.getElementById("dx7EngSel").value;
+    const alg = DX7_ALGS[algId];
+    document.getElementById("dx7SpecMeta").textContent = `ALG #${algId} • FB 5 (OP${alg.fb}) • Engine: ${eng}`;
+    const svg = document.getElementById("dx7SpecSvg");
+    const pos = {};
+    alg.ops.forEach(([id, x, y, car, fb]) => { pos[id] = { x, y, car, fb }; });
+    let html = "";
+    alg.edges.forEach(([a, b]) => {
+      const p1 = pos[a], p2 = pos[b];
+      if (Math.abs(p1.y - p2.y) < 4) {
+        const xStart = p1.x > p2.x ? p1.x - 18 : p1.x + 18;
+        const xEnd   = p1.x > p2.x ? p2.x + 18 : p2.x - 18;
+        html += `<line x1="${xStart}" y1="${p1.y}" x2="${xEnd}" y2="${p2.y}" stroke="rgba(228,234,243,0.45)" stroke-width="1.6"/>`;
+      } else {
+        html += `<line x1="${p1.x}" y1="${p1.y+12}" x2="${p2.x}" y2="${p2.y-12}" stroke="rgba(228,234,243,0.45)" stroke-width="1.6"/>`;
+      }
+    });
+    alg.ops.forEach(([id, x, y, car, fb]) => {
+      const st = dx7OpState[id - 1];
+      const stroke = !st.on ? "#3A4250" : (car ? "#38D9FF" : "#FFB020");
+      const fill = !st.on ? "#12161D" : (car ? "rgba(56,217,255,0.16)" : "rgba(255,176,32,0.14)");
+      if (fb) {
+        html += `<path d="M ${x+18} ${y-6} C ${x+38} ${y-16}, ${x+38} ${y+16}, ${x+18} ${y+6}" fill="none" stroke="#E84CFF" stroke-width="1.4"/>`;
+      }
+      if (car) {
+        html += `<line x1="${x}" y1="${y+12}" x2="${x}" y2="118" stroke="rgba(56,217,255,0.5)" stroke-width="1.5"/>`;
+      }
+      html += `<rect x="${x-18}" y="${y-12}" width="36" height="24" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+      html += `<text x="${x}" y="${y+3}" text-anchor="middle" fill="#E4EAF3" font-family="monospace" font-size="10" font-weight="700">OP${id}</text>`;
+    });
+    html += `<line x1="60" y1="118" x2="480" y2="118" stroke="rgba(56,217,255,0.4)" stroke-width="1.5"/>`;
+    html += `<text x="492" y="121" fill="#38D9FF" font-family="monospace" font-size="9">OUT</text>`;
+    svg.innerHTML = html;
+
+    const opsHost = document.getElementById("dx7SpecOps");
+    opsHost.innerHTML = dx7OpState.map((st, idx) => {
+      const isCar = pos[st.op].car;
+      return `<div class="dx7-op-tile ${isCar ? "carrier" : "modulator"} ${st.on ? "" : "off"}" data-op-idx="${idx}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b style="color:${isCar ? "#38D9FF" : "#FFB020"};">OP${st.op} ${isCar ? "CAR" : "MOD"}</b>
+          <span style="color:${st.on ? "#3EE089" : "#8E9BAE"};">${st.on ? "ON" : "OFF"}</span>
+        </div>
+        <div style="color:#8E9BAE;margin-top:2px;">Ratio ${st.ratio} &bull; Lvl ${st.lvl}</div>
+      </div>`;
+    }).join("");
+  }
+  document.getElementById("dx7AlgSel").addEventListener("change", renderDx7Specimen);
+  document.getElementById("dx7EngSel").addEventListener("change", renderDx7Specimen);
+  document.getElementById("dx7SpecOps").addEventListener("click", ev => {
+    const tile = ev.target.closest("[data-op-idx]");
+    if (!tile) return;
+    const idx = parseInt(tile.dataset.opIdx, 10);
+    dx7OpState[idx].on = !dx7OpState[idx].on;
+    renderDx7Specimen();
+  });
+  renderDx7Specimen();
+})();
+</script>
+</body>
+</html>

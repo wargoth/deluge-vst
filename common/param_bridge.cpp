@@ -41,6 +41,7 @@ const juce::StringArray kArpNoteModeChoices{
     "Up", "Down", "Up/Down", "Random", "Walk 1", "Walk 2", "Walk 3", "As Played", "Pattern",
 };
 const juce::StringArray kArpOctaveModeChoices{"Up", "Down", "Up/Down", "Alternate", "Random"};
+const juce::StringArray kArpMpeVelocityChoices{"Off", "Aftertouch", "MPE Y"};
 
 int lpfModeToChoiceIndex(FilterMode mode) noexcept {
 	switch (mode) {
@@ -124,6 +125,30 @@ SyncType indexToSyncType(int idx) noexcept {
 		return SYNC_TYPE_DOTTED;
 	default:
 		return SYNC_TYPE_EVEN;
+	}
+}
+
+int arpMpeToIndex(ArpMpeModSource src) noexcept {
+	switch (src) {
+	case ArpMpeModSource::OFF:
+		return 0;
+	case ArpMpeModSource::AFTERTOUCH:
+		return 1;
+	case ArpMpeModSource::MPE_Y:
+		return 2;
+	}
+	return 0;
+}
+
+ArpMpeModSource indexToArpMpe(int idx) noexcept {
+	switch (idx) {
+	case 1:
+		return ArpMpeModSource::AFTERTOUCH;
+	case 2:
+		return ArpMpeModSource::MPE_Y;
+	case 0:
+	default:
+		return ArpMpeModSource::OFF;
 	}
 }
 
@@ -277,6 +302,23 @@ const std::vector<ParamDescriptorMeta>& SynthParamBridge::getParamDescriptors() 
 	    {"arp_gate", "Arp Gate", "LFO & Arp", ParamControlKind::RotaryFloat},
 	    {"arp_sync", "Arp Sync", "LFO & Arp", ParamControlKind::ComboChoice},
 	    {"arp_sync_type", "Arp Sync Type", "LFO & Arp", ParamControlKind::ComboChoice},
+	    {"arp_rhythm", "Arp Rhythm", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_sequence_length", "Arp Seq Length", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_chord_polyphony", "Arp Chord Poly", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_ratchet_amount", "Arp Ratchet Amt", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_step_repeat", "Arp Step Repeat", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_mpe_velocity", "Arp MPE Velocity", "LFO & Arp", ParamControlKind::ComboChoice},
+	    {"arp_randomizer_lock", "Arp Rand Lock", "LFO & Arp", ParamControlKind::ToggleBool},
+	    {"arp_note_prob", "Arp Note Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_bass_prob", "Arp Bass Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_swap_prob", "Arp Swap Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_glide_prob", "Arp Glide Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_reverse_prob", "Arp Reverse Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_chord_prob", "Arp Chord Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_ratchet_prob", "Arp Ratchet Prob", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_spread_velocity", "Arp Spread Vel", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_spread_gate", "Arp Spread Gate", "LFO & Arp", ParamControlKind::RotaryFloat},
+	    {"arp_spread_octave", "Arp Spread Oct", "LFO & Arp", ParamControlKind::RotaryFloat},
 
 	    // FX & Reverb
 	    {"modfx_type", "ModFX Type", "FX & Reverb", ParamControlKind::ComboChoice},
@@ -300,18 +342,31 @@ const std::vector<ParamDescriptorMeta>& SynthParamBridge::getParamDescriptors() 
 	    {"srr", "Sample Rate Red", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"bitcrush", "Bitcrush", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"bass", "EQ Bass", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"bass_freq", "EQ Bass Freq", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"treble", "EQ Treble", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"treble_freq", "EQ Treble Freq", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"stutter_rate", "Stutter Rate", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"stutter_trig", "Stutter Hold", "FX & Reverb", ParamControlKind::ToggleBool},
+	    {"stutter_quantized", "Stutter Quantized", "FX & Reverb", ParamControlKind::ToggleBool},
+	    {"stutter_reverse", "Stutter Reverse", "FX & Reverb", ParamControlKind::ToggleBool},
+	    {"stutter_pingpong", "Stutter PingPong", "FX & Reverb", ParamControlKind::ToggleBool},
 	    {"comp_thresh", "Comp Thresh", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"comp_ratio", "Comp Ratio", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"comp_attack", "Comp Attack", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"comp_release", "Comp Release", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"comp_hpf", "Comp HPF", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"comp_blend", "Comp Blend", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"sidechain_duck", "Sidechain Duck", "FX & Reverb", ParamControlKind::RotaryFloat},
 	    {"sidechain_shape", "Sidechain Shape", "FX & Reverb", ParamControlKind::RotaryFloat},
+	    {"sidechain_sync", "Sidechain Sync", "FX & Reverb", ParamControlKind::ComboChoice},
+	    {"sidechain_sync_type", "Sidechain Sync Type", "FX & Reverb", ParamControlKind::ComboChoice},
 	};
 	return kDescriptors;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout SynthParamBridge::createParameterLayout() {
 	std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
-	p.reserve(108);
+	p.reserve(136);
 
 	addChoiceParam(p, "synth_mode", "Synth Mode", kSynthModeChoices, 0);
 	addChoiceParam(p, "polyphony", "Polyphony", kPolyphonyChoices, 1);
@@ -404,6 +459,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthParamBridge::createPara
 	addNormParam(p, "arp_gate", "Arp Gate", 0.5f);
 	addChoiceParam(p, "arp_sync", "Arp Sync", kSyncLevelChoices, 0);
 	addChoiceParam(p, "arp_sync_type", "Arp Sync Type", kSyncTypeChoices, 0);
+	addNormParam(p, "arp_rhythm", "Arp Rhythm", 0.0f);
+	addNormParam(p, "arp_sequence_length", "Arp Seq Length", 0.0f);
+	addNormParam(p, "arp_chord_polyphony", "Arp Chord Polyphony", 0.0f);
+	addNormParam(p, "arp_ratchet_amount", "Arp Ratchet Amount", 0.0f);
+	addIntParam(p, "arp_step_repeat", "Arp Step Repeat", 1, 8, 1);
+	addChoiceParam(p, "arp_mpe_velocity", "Arp MPE Velocity", kArpMpeVelocityChoices, 0);
+	addBoolParam(p, "arp_randomizer_lock", "Arp Randomizer Lock", false);
+	addNormParam(p, "arp_note_prob", "Arp Note Probability", 1.0f);
+	addNormParam(p, "arp_bass_prob", "Arp Bass Probability", 0.0f);
+	addNormParam(p, "arp_swap_prob", "Arp Swap Probability", 0.0f);
+	addNormParam(p, "arp_glide_prob", "Arp Glide Probability", 0.0f);
+	addNormParam(p, "arp_reverse_prob", "Arp Reverse Probability", 0.0f);
+	addNormParam(p, "arp_chord_prob", "Arp Chord Probability", 0.0f);
+	addNormParam(p, "arp_ratchet_prob", "Arp Ratchet Probability", 0.0f);
+	addNormParam(p, "arp_spread_velocity", "Arp Spread Velocity", 0.0f);
+	addNormParam(p, "arp_spread_gate", "Arp Spread Gate", 0.0f);
+	addNormParam(p, "arp_spread_octave", "Arp Spread Octave", 0.0f);
 
 	addChoiceParam(p, "modfx_type", "ModFX Type", kModFxTypeChoices, 0);
 	addNormParam(p, "modfx_rate", "ModFX Rate", 0.5f);
@@ -429,11 +501,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout SynthParamBridge::createPara
 	addNormParam(p, "srr", "Sample Rate Reduction", 0.0f);
 	addNormParam(p, "bitcrush", "Bitcrushing", 0.0f);
 	addNormParam(p, "bass", "EQ Bass", 0.0f, true);
+	addNormParam(p, "bass_freq", "EQ Bass Freq", 0.5f);
 	addNormParam(p, "treble", "EQ Treble", 0.0f, true);
+	addNormParam(p, "treble_freq", "EQ Treble Freq", 0.5f);
 	addNormParam(p, "stutter_rate", "Stutter Rate", 0.5f);
 	addBoolParam(p, "stutter_trig", "Stutter Hold", false);
+	addBoolParam(p, "stutter_quantized", "Stutter Quantized", true);
+	addBoolParam(p, "stutter_reverse", "Stutter Reverse", false);
+	addBoolParam(p, "stutter_pingpong", "Stutter Ping-Pong", false);
 	addNormParam(p, "comp_thresh", "Compressor Threshold", 0.0f);
+	addNormParam(p, "comp_ratio", "Compressor Ratio", 0.5f);
+	addNormParam(p, "comp_attack", "Compressor Attack", 0.04f);
+	addNormParam(p, "comp_release", "Compressor Release", 0.04f);
+	addNormParam(p, "comp_hpf", "Compressor SC HPF", 0.0f);
+	addNormParam(p, "comp_blend", "Compressor Blend", 1.0f);
+	addNormParam(p, "sidechain_duck", "Sidechain Duck Amount", 0.0f);
 	addNormParam(p, "sidechain_shape", "Sidechain Shape", 0.36f);
+	addChoiceParam(p, "sidechain_sync", "Sidechain Sync", kSyncLevelChoices, 0);
+	addChoiceParam(p, "sidechain_sync_type", "Sidechain Sync Type", kSyncTypeChoices, 0);
 
 	return {p.begin(), p.end()};
 }
@@ -497,6 +582,20 @@ void SynthParamBridge::bind(juce::AudioProcessorValueTreeState& apvts) {
 	    {"lfo4_rate", true, false, params::LOCAL_LFO_LOCAL_FREQ_2, false},
 	    {"arp_rate", true, false, params::GLOBAL_ARP_RATE, false},
 	    {"arp_gate", false, true, params::UNPATCHED_ARP_GATE, false},
+	    {"arp_rhythm", false, true, params::UNPATCHED_ARP_RHYTHM, false},
+	    {"arp_sequence_length", false, true, params::UNPATCHED_ARP_SEQUENCE_LENGTH, false},
+	    {"arp_chord_polyphony", false, true, params::UNPATCHED_ARP_CHORD_POLYPHONY, false},
+	    {"arp_ratchet_amount", false, true, params::UNPATCHED_ARP_RATCHET_AMOUNT, false},
+	    {"arp_note_prob", false, true, params::UNPATCHED_NOTE_PROBABILITY, false},
+	    {"arp_bass_prob", false, true, params::UNPATCHED_ARP_BASS_PROBABILITY, false},
+	    {"arp_swap_prob", false, true, params::UNPATCHED_ARP_SWAP_PROBABILITY, false},
+	    {"arp_glide_prob", false, true, params::UNPATCHED_ARP_GLIDE_PROBABILITY, false},
+	    {"arp_reverse_prob", false, true, params::UNPATCHED_REVERSE_PROBABILITY, false},
+	    {"arp_chord_prob", false, true, params::UNPATCHED_ARP_CHORD_PROBABILITY, false},
+	    {"arp_ratchet_prob", false, true, params::UNPATCHED_ARP_RATCHET_PROBABILITY, false},
+	    {"arp_spread_velocity", false, true, params::UNPATCHED_SPREAD_VELOCITY, false},
+	    {"arp_spread_gate", false, true, params::UNPATCHED_ARP_SPREAD_GATE, false},
+	    {"arp_spread_octave", false, true, params::UNPATCHED_ARP_SPREAD_OCTAVE, false},
 	    {"modfx_rate", true, false, params::GLOBAL_MOD_FX_RATE, false},
 	    {"modfx_depth", true, false, params::GLOBAL_MOD_FX_DEPTH, false},
 	    {"modfx_feedback", false, true, params::UNPATCHED_MOD_FX_FEEDBACK, false},
@@ -507,7 +606,9 @@ void SynthParamBridge::bind(juce::AudioProcessorValueTreeState& apvts) {
 	    {"srr", false, true, params::UNPATCHED_SAMPLE_RATE_REDUCTION, false},
 	    {"bitcrush", false, true, params::UNPATCHED_BITCRUSHING, false},
 	    {"bass", false, true, params::UNPATCHED_BASS, true},
+	    {"bass_freq", false, true, params::UNPATCHED_BASS_FREQ, false},
 	    {"treble", false, true, params::UNPATCHED_TREBLE, true},
+	    {"treble_freq", false, true, params::UNPATCHED_TREBLE_FREQ, false},
 	    {"stutter_rate", false, true, params::UNPATCHED_STUTTER_RATE, false},
 	    {"sidechain_shape", false, true, params::UNPATCHED_SIDECHAIN_SHAPE, false},
 	};
@@ -538,6 +639,16 @@ void SynthParamBridge::bind(juce::AudioProcessorValueTreeState& apvts) {
 void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerForTimeline& pm, EngineContext& ctx,
                                                 Song& song, bool& mpeEnabledOut, float& outputTrimDbOut,
                                                 bool& arpBypassOut, bool& stutterTriggerOut) {
+	bool ignored = false;
+	applyDirtyParamsToEngine(sound, pm, ctx, song, mpeEnabledOut, outputTrimDbOut, arpBypassOut, stutterTriggerOut,
+	                         ignored);
+}
+
+void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerForTimeline& pm, EngineContext& ctx,
+                                                Song& song, bool& mpeEnabledOut, float& outputTrimDbOut,
+                                                bool& arpBypassOut, bool& stutterTriggerOut,
+                                                bool& patchingInvalidatedOut) {
+	patchingInvalidatedOut = false;
 	const uint64_t targetGen = presetGeneration_.load(std::memory_order_acquire);
 	const uint64_t syncedGen = syncedGeneration_.load(std::memory_order_acquire);
 	if (isSyncingFromPreset_.load(std::memory_order_acquire) || syncedGen != targetGen) {
@@ -570,7 +681,11 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			}
 			expectedLpfChoicePreSync_ = -1;
 			bp.lastApplied = newVal;
-			sound.lpfMode = choiceIndexToLpfMode(intVal);
+			const FilterMode nextMode = choiceIndexToLpfMode(intVal);
+			if (sound.lpfMode != nextMode) {
+				sound.lpfMode = nextMode;
+				patchingInvalidatedOut = true;
+			}
 			continue;
 		}
 		if (id == "hpf_mode") {
@@ -579,14 +694,36 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			}
 			expectedHpfChoicePreSync_ = -1;
 			bp.lastApplied = newVal;
-			sound.hpfMode = choiceIndexToHpfMode(intVal);
+			const FilterMode nextMode = choiceIndexToHpfMode(intVal);
+			if (sound.hpfMode != nextMode) {
+				sound.hpfMode = nextMode;
+				patchingInvalidatedOut = true;
+			}
 			continue;
 		}
 		bp.lastApplied = newVal;
 
 		if (bp.isPatched && bp.engineParamId >= 0) {
 			const int32_t q = bp.isBipolarSigned ? signedNormalizedToQ31(newVal) : normalizedToQ31(newVal);
-			setPatchedParamDirect(sound, pm, song, bp.engineParamId, q);
+			if (bp.engineParamId == params::LOCAL_OSC_A_VOLUME || bp.engineParamId == params::LOCAL_OSC_B_VOLUME
+			    || bp.engineParamId == params::LOCAL_NOISE_VOLUME
+			    || bp.engineParamId == params::LOCAL_MODULATOR_0_VOLUME
+			    || bp.engineParamId == params::LOCAL_MODULATOR_1_VOLUME
+			    || bp.engineParamId == params::LOCAL_CARRIER_0_FEEDBACK
+			    || bp.engineParamId == params::LOCAL_CARRIER_1_FEEDBACK
+			    || bp.engineParamId == params::LOCAL_MODULATOR_0_FEEDBACK
+			    || bp.engineParamId == params::LOCAL_MODULATOR_1_FEEDBACK) {
+				auto* patched = pm.getPatchedParamSet();
+				const bool hadBefore = patched->params[bp.engineParamId].containsSomething(-2147483648);
+				setPatchedParamDirect(sound, pm, song, bp.engineParamId, q);
+				const bool hasNow = patched->params[bp.engineParamId].containsSomething(-2147483648);
+				if (hadBefore != hasNow) {
+					patchingInvalidatedOut = true;
+				}
+			}
+			else {
+				setPatchedParamDirect(sound, pm, song, bp.engineParamId, q);
+			}
 			continue;
 		}
 		if (bp.isUnpatched && bp.engineParamId >= 0) {
@@ -629,6 +766,7 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 				    ms->addParamCollectionAndId(pm.getPatchCableSet(), pm.getPatchCableSetSummary(), 0));
 				sound.patcher.performInitialPatching(sound, pm);
 				sound.reassessRenderSkippingStatus(ms->addSoundFlags());
+				patchingInvalidatedOut = true;
 			}
 		}
 		else if (id == "polyphony") {
@@ -647,16 +785,19 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 					const uint32_t expectedSize = (t == OscType::SAMPLE) ? sizeof(MultisampleRange) : sizeof(MultiWaveTableRange);
 					if (sound.sources[0].ranges.getNumElements() > 0 && sound.sources[0].ranges.elementSize == expectedSize) {
 						sound.sources[0].oscType = t;
+						patchingInvalidatedOut = true;
 					}
 				}
 				else if (t == OscType::DX7) {
 					// DxPatch must be preallocated off-thread (e.g. VstSound / preset load); never allocate on RT.
 					if (sound.sources[0].dxPatch != nullptr) {
 						sound.sources[0].oscType = t;
+						patchingInvalidatedOut = true;
 					}
 				}
 				else {
 					sound.sources[0].oscType = t;
+					patchingInvalidatedOut = true;
 				}
 			}
 		}
@@ -669,15 +810,18 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 					const uint32_t expectedSize = (t == OscType::SAMPLE) ? sizeof(MultisampleRange) : sizeof(MultiWaveTableRange);
 					if (sound.sources[1].ranges.getNumElements() > 0 && sound.sources[1].ranges.elementSize == expectedSize) {
 						sound.sources[1].oscType = t;
+						patchingInvalidatedOut = true;
 					}
 				}
 				else if (t == OscType::DX7) {
 					if (sound.sources[1].dxPatch != nullptr) {
 						sound.sources[1].oscType = t;
+						patchingInvalidatedOut = true;
 					}
 				}
 				else {
 					sound.sources[1].oscType = t;
+					patchingInvalidatedOut = true;
 				}
 			}
 		}
@@ -706,7 +850,11 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			sound.recalculateAllVoicePhaseIncrements(ms->addSoundFlags());
 		}
 		else if (id == "osc_sync") {
-			sound.oscillatorSync = (intVal != 0);
+			const bool nextSync = (intVal != 0);
+			if (sound.oscillatorSync != nextSync) {
+				sound.oscillatorSync = nextSync;
+				patchingInvalidatedOut = true;
+			}
 		}
 		else if (id == "unison_num") {
 			ModelStackStorage msStorage;
@@ -749,8 +897,12 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			sound.lfoConfig[LFO4_ID].waveType = static_cast<LFOType>(std::clamp(intVal, 0, kNumLFOTypes - 1));
 		}
 		else if (id == "lfo1_sync") {
-			sound.lfoConfig[LFO1_ID].syncLevel = static_cast<SyncLevel>(std::clamp(intVal, 0, MAX_SYNC_LEVEL));
-			sound.resyncGlobalLFOs();
+			const auto nextSync = static_cast<SyncLevel>(std::clamp(intVal, 0, MAX_SYNC_LEVEL));
+			if (sound.lfoConfig[LFO1_ID].syncLevel != nextSync) {
+				sound.lfoConfig[LFO1_ID].syncLevel = nextSync;
+				sound.resyncGlobalLFOs();
+				patchingInvalidatedOut = true;
+			}
 		}
 		else if (id == "lfo1_sync_type") {
 			sound.lfoConfig[LFO1_ID].syncType = indexToSyncType(intVal);
@@ -779,6 +931,15 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 		}
 		else if (id == "arp_sync_type") {
 			sound.arpSettings.syncType = indexToSyncType(intVal);
+		}
+		else if (id == "arp_step_repeat") {
+			sound.arpSettings.numStepRepeats = static_cast<uint8_t>(std::clamp(intVal, 1, 8));
+		}
+		else if (id == "arp_mpe_velocity") {
+			sound.arpSettings.mpeVelocity = indexToArpMpe(intVal);
+		}
+		else if (id == "arp_randomizer_lock") {
+			sound.arpSettings.randomizerLock = (intVal != 0);
 		}
 		else if (id == "modfx_type") {
 			sound.setModFXType(static_cast<ModFXType>(std::clamp(intVal, 0, kNumModFXTypes - 1)));
@@ -835,6 +996,54 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			const int32_t q = std::clamp<int32_t>(
 			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
 			setUnpatchedParamDirect(sound, pm, song, params::UNPATCHED_COMPRESSOR_THRESHOLD, q);
+			sound.compressor.setThreshold(q);
+		}
+		else if (id == "comp_ratio") {
+			const int32_t q = std::clamp<int32_t>(
+			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
+			sound.compressor.setRatio(q);
+		}
+		else if (id == "comp_attack") {
+			const int32_t q = std::clamp<int32_t>(
+			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
+			sound.compressor.setAttack(q);
+		}
+		else if (id == "comp_release") {
+			const int32_t q = std::clamp<int32_t>(
+			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
+			sound.compressor.setRelease(q);
+		}
+		else if (id == "comp_hpf") {
+			const int32_t q = std::clamp<int32_t>(
+			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
+			sound.compressor.setSidechain(q);
+		}
+		else if (id == "comp_blend") {
+			const int32_t q = std::clamp<int32_t>(
+			    static_cast<int32_t>(std::llround(std::clamp(newVal, 0.0f, 1.0f) * 2147483647.0)), 0, 2147483647);
+			sound.compressor.setBlend(q);
+		}
+		else if (id == "stutter_quantized") {
+			sound.stutterConfig.quantized = (intVal != 0);
+		}
+		else if (id == "stutter_reverse") {
+			sound.stutterConfig.reversed = (intVal != 0);
+		}
+		else if (id == "stutter_pingpong") {
+			sound.stutterConfig.pingPong = (intVal != 0);
+		}
+		else if (id == "sidechain_duck") {
+			const float clampedDuck = std::clamp(newVal, 0.0f, 1.0f);
+			sound.sideChainSendLevel =
+			    (clampedDuck <= 0.0f)
+			        ? 0
+			        : std::clamp<int32_t>(static_cast<int32_t>(std::llround(clampedDuck * 2147483647.0)), 0, 2147483647);
+		}
+		else if (id == "sidechain_sync") {
+			sound.sidechain.syncLevel = static_cast<SyncLevel>(std::clamp(intVal, 0, MAX_SYNC_LEVEL));
+		}
+		else if (id == "sidechain_sync_type") {
+			sound.sidechain.syncType = indexToSyncType(intVal);
 		}
 	}
 }
@@ -845,6 +1054,7 @@ void SynthParamBridge::snapshotFromEngine(const VstSound& sound, ParamManagerFor
 	auto* patched = pm.getPatchedParamSet();
 	auto* unpatched = pm.getUnpatchedParamSet();
 	auto& mutableReverb = const_cast<deluge::dsp::Reverb&>(ctx.reverb);
+	auto& mutableComp = const_cast<RMSFeedbackCompressor&>(sound.compressor);
 
 	for (std::size_t i = 0; i < params_.size(); ++i) {
 		auto& bp = params_[i];
@@ -955,6 +1165,15 @@ void SynthParamBridge::snapshotFromEngine(const VstSound& sound, ParamManagerFor
 			else if (id == "arp_sync_type") {
 				v = static_cast<float>(syncTypeToIndex(sound.arpSettings.syncType));
 			}
+			else if (id == "arp_step_repeat") {
+				v = static_cast<float>(std::clamp<int>(sound.arpSettings.numStepRepeats, 1, 8));
+			}
+			else if (id == "arp_mpe_velocity") {
+				v = static_cast<float>(arpMpeToIndex(sound.arpSettings.mpeVelocity));
+			}
+			else if (id == "arp_randomizer_lock") {
+				v = sound.arpSettings.randomizerLock ? 1.0f : 0.0f;
+			}
 			else if (id == "modfx_type") {
 				v = static_cast<float>(util::to_underlying(sound.modFXType_));
 			}
@@ -991,9 +1210,48 @@ void SynthParamBridge::snapshotFromEngine(const VstSound& sound, ParamManagerFor
 			else if (id == "stutter_trig") {
 				v = stutterTrigger ? 1.0f : 0.0f;
 			}
+			else if (id == "stutter_quantized") {
+				v = sound.stutterConfig.quantized ? 1.0f : 0.0f;
+			}
+			else if (id == "stutter_reverse") {
+				v = sound.stutterConfig.reversed ? 1.0f : 0.0f;
+			}
+			else if (id == "stutter_pingpong") {
+				v = sound.stutterConfig.pingPong ? 1.0f : 0.0f;
+			}
 			else if (id == "comp_thresh") {
 				const int32_t q = unpatched->getValue(params::UNPATCHED_COMPRESSOR_THRESHOLD);
 				v = static_cast<float>(std::clamp<double>(static_cast<double>(q) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "comp_ratio") {
+				v = static_cast<float>(
+				    std::clamp<double>(static_cast<double>(mutableComp.getRatio()) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "comp_attack") {
+				v = static_cast<float>(
+				    std::clamp<double>(static_cast<double>(mutableComp.getAttack()) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "comp_release") {
+				v = static_cast<float>(
+				    std::clamp<double>(static_cast<double>(mutableComp.getRelease()) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "comp_hpf") {
+				v = static_cast<float>(
+				    std::clamp<double>(static_cast<double>(mutableComp.getSidechain()) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "comp_blend") {
+				v = static_cast<float>(
+				    std::clamp<double>(static_cast<double>(mutableComp.getBlend()) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "sidechain_duck") {
+				v = static_cast<float>(std::clamp<double>(
+				    static_cast<double>(std::max<int32_t>(0, sound.sideChainSendLevel)) / 2147483647.0, 0.0, 1.0));
+			}
+			else if (id == "sidechain_sync") {
+				v = static_cast<float>(std::clamp<int>(sound.sidechain.syncLevel, 0, MAX_SYNC_LEVEL));
+			}
+			else if (id == "sidechain_sync_type") {
+				v = static_cast<float>(syncTypeToIndex(sound.sidechain.syncType));
 			}
 		}
 
@@ -1049,6 +1307,353 @@ void SynthParamBridge::syncModeFiltersToApvtsOnMessageThread(juce::AudioProcesso
 	// Clear pending bit only if audio thread has not queued a newer mode transition while we notified host.
 	uint32_t expected = prev;
 	(void)pendingModeState_.compare_exchange_strong(expected, prev & 0x7FFFFFFFu, std::memory_order_acq_rel);
+}
+
+int32_t SynthParamBridge::patchedEngineParamIdForApvtsId(std::string_view apvtsId) noexcept {
+	struct PatchedEntry {
+		std::string_view id;
+		int32_t engineParamId;
+	};
+	static constexpr PatchedEntry kPatchedTable[] = {
+	    {"osc1_vol", params::LOCAL_OSC_A_VOLUME},
+	    {"osc1_pw", params::LOCAL_OSC_A_PHASE_WIDTH},
+	    {"osc1_wave", params::LOCAL_OSC_A_WAVE_INDEX},
+	    {"osc2_vol", params::LOCAL_OSC_B_VOLUME},
+	    {"osc2_pw", params::LOCAL_OSC_B_PHASE_WIDTH},
+	    {"osc2_wave", params::LOCAL_OSC_B_WAVE_INDEX},
+	    {"noise_vol", params::LOCAL_NOISE_VOLUME},
+	    {"mod1_vol", params::LOCAL_MODULATOR_0_VOLUME},
+	    {"mod1_fb", params::LOCAL_MODULATOR_0_FEEDBACK},
+	    {"mod2_vol", params::LOCAL_MODULATOR_1_VOLUME},
+	    {"mod2_fb", params::LOCAL_MODULATOR_1_FEEDBACK},
+	    {"car1_fb", params::LOCAL_CARRIER_0_FEEDBACK},
+	    {"car2_fb", params::LOCAL_CARRIER_1_FEEDBACK},
+	    {"volume", params::GLOBAL_VOLUME_POST_FX},
+	    {"pan", params::LOCAL_PAN},
+	    {"pitch", params::LOCAL_PITCH_ADJUST},
+	    {"wavefold", params::LOCAL_FOLD},
+	    {"lpf_freq", params::LOCAL_LPF_FREQ},
+	    {"lpf_res", params::LOCAL_LPF_RESONANCE},
+	    {"lpf_morph", params::LOCAL_LPF_MORPH},
+	    {"hpf_freq", params::LOCAL_HPF_FREQ},
+	    {"hpf_res", params::LOCAL_HPF_RESONANCE},
+	    {"hpf_morph", params::LOCAL_HPF_MORPH},
+	    {"env1_attack", params::LOCAL_ENV_0_ATTACK},
+	    {"env1_decay", params::LOCAL_ENV_0_DECAY},
+	    {"env1_sustain", params::LOCAL_ENV_0_SUSTAIN},
+	    {"env1_release", params::LOCAL_ENV_0_RELEASE},
+	    {"env2_attack", params::LOCAL_ENV_1_ATTACK},
+	    {"env2_decay", params::LOCAL_ENV_1_DECAY},
+	    {"env2_sustain", params::LOCAL_ENV_1_SUSTAIN},
+	    {"env2_release", params::LOCAL_ENV_1_RELEASE},
+	    {"env3_attack", params::LOCAL_ENV_2_ATTACK},
+	    {"env3_decay", params::LOCAL_ENV_2_DECAY},
+	    {"env3_sustain", params::LOCAL_ENV_2_SUSTAIN},
+	    {"env3_release", params::LOCAL_ENV_2_RELEASE},
+	    {"env4_attack", params::LOCAL_ENV_3_ATTACK},
+	    {"env4_decay", params::LOCAL_ENV_3_DECAY},
+	    {"env4_sustain", params::LOCAL_ENV_3_SUSTAIN},
+	    {"env4_release", params::LOCAL_ENV_3_RELEASE},
+	    {"lfo1_rate", params::GLOBAL_LFO_FREQ_1},
+	    {"lfo2_rate", params::LOCAL_LFO_LOCAL_FREQ_1},
+	    {"lfo3_rate", params::GLOBAL_LFO_FREQ_2},
+	    {"lfo4_rate", params::LOCAL_LFO_LOCAL_FREQ_2},
+	    {"arp_rate", params::GLOBAL_ARP_RATE},
+	    {"modfx_rate", params::GLOBAL_MOD_FX_RATE},
+	    {"modfx_depth", params::GLOBAL_MOD_FX_DEPTH},
+	    {"delay_rate", params::GLOBAL_DELAY_RATE},
+	    {"delay_feedback", params::GLOBAL_DELAY_FEEDBACK},
+	    {"reverb_amount", params::GLOBAL_REVERB_AMOUNT},
+	};
+	for (const auto& entry : kPatchedTable) {
+		if (entry.id == apvtsId) {
+			return entry.engineParamId;
+		}
+	}
+	return -1;
+}
+
+std::string_view SynthParamBridge::apvtsIdForPatchedEngineParamId(int32_t engineParamId) noexcept {
+	switch (engineParamId) {
+	case params::LOCAL_OSC_A_VOLUME:
+		return "osc1_vol";
+	case params::LOCAL_OSC_A_PHASE_WIDTH:
+		return "osc1_pw";
+	case params::LOCAL_OSC_A_WAVE_INDEX:
+		return "osc1_wave";
+	case params::LOCAL_OSC_B_VOLUME:
+		return "osc2_vol";
+	case params::LOCAL_OSC_B_PHASE_WIDTH:
+		return "osc2_pw";
+	case params::LOCAL_OSC_B_WAVE_INDEX:
+		return "osc2_wave";
+	case params::LOCAL_NOISE_VOLUME:
+		return "noise_vol";
+	case params::LOCAL_MODULATOR_0_VOLUME:
+		return "mod1_vol";
+	case params::LOCAL_MODULATOR_0_FEEDBACK:
+		return "mod1_fb";
+	case params::LOCAL_MODULATOR_1_VOLUME:
+		return "mod2_vol";
+	case params::LOCAL_MODULATOR_1_FEEDBACK:
+		return "mod2_fb";
+	case params::LOCAL_CARRIER_0_FEEDBACK:
+		return "car1_fb";
+	case params::LOCAL_CARRIER_1_FEEDBACK:
+		return "car2_fb";
+	case params::GLOBAL_VOLUME_POST_FX:
+	case params::GLOBAL_VOLUME_POST_REVERB_SEND:
+	case params::LOCAL_VOLUME:
+		return "volume";
+	case params::LOCAL_PAN:
+		return "pan";
+	case params::LOCAL_PITCH_ADJUST:
+		return "pitch";
+	case params::LOCAL_FOLD:
+		return "wavefold";
+	case params::LOCAL_LPF_FREQ:
+		return "lpf_freq";
+	case params::LOCAL_LPF_RESONANCE:
+		return "lpf_res";
+	case params::LOCAL_LPF_MORPH:
+		return "lpf_morph";
+	case params::LOCAL_HPF_FREQ:
+		return "hpf_freq";
+	case params::LOCAL_HPF_RESONANCE:
+		return "hpf_res";
+	case params::LOCAL_HPF_MORPH:
+		return "hpf_morph";
+	case params::LOCAL_ENV_0_ATTACK:
+		return "env1_attack";
+	case params::LOCAL_ENV_0_DECAY:
+		return "env1_decay";
+	case params::LOCAL_ENV_0_SUSTAIN:
+		return "env1_sustain";
+	case params::LOCAL_ENV_0_RELEASE:
+		return "env1_release";
+	case params::LOCAL_ENV_1_ATTACK:
+		return "env2_attack";
+	case params::LOCAL_ENV_1_DECAY:
+		return "env2_decay";
+	case params::LOCAL_ENV_1_SUSTAIN:
+		return "env2_sustain";
+	case params::LOCAL_ENV_1_RELEASE:
+		return "env2_release";
+	case params::LOCAL_ENV_2_ATTACK:
+		return "env3_attack";
+	case params::LOCAL_ENV_2_DECAY:
+		return "env3_decay";
+	case params::LOCAL_ENV_2_SUSTAIN:
+		return "env3_sustain";
+	case params::LOCAL_ENV_2_RELEASE:
+		return "env3_release";
+	case params::LOCAL_ENV_3_ATTACK:
+		return "env4_attack";
+	case params::LOCAL_ENV_3_DECAY:
+		return "env4_decay";
+	case params::LOCAL_ENV_3_SUSTAIN:
+		return "env4_sustain";
+	case params::LOCAL_ENV_3_RELEASE:
+		return "env4_release";
+	case params::GLOBAL_LFO_FREQ_1:
+		return "lfo1_rate";
+	case params::LOCAL_LFO_LOCAL_FREQ_1:
+		return "lfo2_rate";
+	case params::GLOBAL_LFO_FREQ_2:
+		return "lfo3_rate";
+	case params::LOCAL_LFO_LOCAL_FREQ_2:
+		return "lfo4_rate";
+	case params::GLOBAL_ARP_RATE:
+		return "arp_rate";
+	case params::GLOBAL_MOD_FX_RATE:
+		return "modfx_rate";
+	case params::GLOBAL_MOD_FX_DEPTH:
+		return "modfx_depth";
+	case params::GLOBAL_DELAY_RATE:
+		return "delay_rate";
+	case params::GLOBAL_DELAY_FEEDBACK:
+		return "delay_feedback";
+	case params::GLOBAL_REVERB_AMOUNT:
+		return "reverb_amount";
+	default:
+		return {};
+	}
+}
+
+int32_t SynthParamBridge::resolveModDestParamId(std::string_view apvtsId, PatchSource source) noexcept {
+	const int32_t base = patchedEngineParamIdForApvtsId(apvtsId);
+	if (isVolumeModDestination(base)) {
+		return resolveVolumeModDestination(source);
+	}
+	return base;
+}
+
+int32_t SynthParamBridge::resolveVolumeModDestination(PatchSource source) noexcept {
+	return (source == PatchSource::SIDECHAIN) ? static_cast<int32_t>(params::GLOBAL_VOLUME_POST_REVERB_SEND)
+	                                          : static_cast<int32_t>(params::LOCAL_VOLUME);
+}
+
+bool SynthParamBridge::isVolumeModDestination(int32_t engineParamId) noexcept {
+	return engineParamId == params::GLOBAL_VOLUME_POST_FX || engineParamId == params::LOCAL_VOLUME
+	       || engineParamId == params::GLOBAL_VOLUME_POST_REVERB_SEND;
+}
+
+std::string_view SynthParamBridge::patchSourceShortName(PatchSource source) noexcept {
+	static_assert(kNumPatchSources == 15, "SynthParamBridge::patchSourceShortName expects 15 PatchSources");
+	switch (source) {
+	case PatchSource::LFO_GLOBAL_1:
+		return "LFO1";
+	case PatchSource::LFO_GLOBAL_2:
+		return "LFO3";
+	case PatchSource::SIDECHAIN:
+		return "SC";
+	case PatchSource::ENVELOPE_0:
+		return "ENV1";
+	case PatchSource::ENVELOPE_1:
+		return "ENV2";
+	case PatchSource::ENVELOPE_2:
+		return "ENV3";
+	case PatchSource::ENVELOPE_3:
+		return "ENV4";
+	case PatchSource::LFO_LOCAL_1:
+		return "LFO2";
+	case PatchSource::LFO_LOCAL_2:
+		return "LFO4";
+	case PatchSource::X:
+		return "X";
+	case PatchSource::Y:
+		return "Y";
+	case PatchSource::AFTERTOUCH:
+		return "AT";
+	case PatchSource::VELOCITY:
+		return "VEL";
+	case PatchSource::NOTE:
+		return "NOTE";
+	case PatchSource::RANDOM:
+		return "RND";
+	case PatchSource::NONE:
+	case PatchSource::SOON:
+	case PatchSource::NOT_AVAILABLE:
+		return "--";
+	}
+	return "--";
+}
+
+std::string_view SynthParamBridge::patchDestinationDisplayName(int32_t engineParamId) noexcept {
+	switch (engineParamId) {
+	case params::LOCAL_OSC_A_VOLUME:
+		return "Osc 1 Vol";
+	case params::LOCAL_OSC_B_VOLUME:
+		return "Osc 2 Vol";
+	case params::LOCAL_VOLUME:
+		return "Volume (Local)";
+	case params::LOCAL_NOISE_VOLUME:
+		return "Noise Vol";
+	case params::LOCAL_MODULATOR_0_VOLUME:
+		return "FM Mod 1 Amt";
+	case params::LOCAL_MODULATOR_1_VOLUME:
+		return "FM Mod 2 Amt";
+	case params::LOCAL_FOLD:
+		return "Wavefold";
+	case params::LOCAL_MODULATOR_0_FEEDBACK:
+		return "FM Mod 1 FB";
+	case params::LOCAL_MODULATOR_1_FEEDBACK:
+		return "FM Mod 2 FB";
+	case params::LOCAL_CARRIER_0_FEEDBACK:
+		return "Car 1 FB";
+	case params::LOCAL_CARRIER_1_FEEDBACK:
+		return "Car 2 FB";
+	case params::LOCAL_LPF_RESONANCE:
+		return "LPF Res";
+	case params::LOCAL_HPF_RESONANCE:
+		return "HPF Res";
+	case params::LOCAL_ENV_0_SUSTAIN:
+		return "Env1 Sustain";
+	case params::LOCAL_ENV_1_SUSTAIN:
+		return "Env2 Sustain";
+	case params::LOCAL_ENV_2_SUSTAIN:
+		return "Env3 Sustain";
+	case params::LOCAL_ENV_3_SUSTAIN:
+		return "Env4 Sustain";
+	case params::LOCAL_LPF_MORPH:
+		return "LPF Morph";
+	case params::LOCAL_HPF_MORPH:
+		return "HPF Morph";
+	case params::LOCAL_OSC_A_PHASE_WIDTH:
+		return "Osc 1 PW";
+	case params::LOCAL_OSC_B_PHASE_WIDTH:
+		return "Osc 2 PW";
+	case params::LOCAL_OSC_A_WAVE_INDEX:
+		return "Osc 1 Wave";
+	case params::LOCAL_OSC_B_WAVE_INDEX:
+		return "Osc 2 Wave";
+	case params::LOCAL_PAN:
+		return "Pan";
+	case params::LOCAL_LPF_FREQ:
+		return "LPF Freq";
+	case params::LOCAL_PITCH_ADJUST:
+		return "Master Pitch";
+	case params::LOCAL_OSC_A_PITCH_ADJUST:
+		return "Osc 1 Pitch";
+	case params::LOCAL_OSC_B_PITCH_ADJUST:
+		return "Osc 2 Pitch";
+	case params::LOCAL_MODULATOR_0_PITCH_ADJUST:
+		return "FM Mod 1 Pitch";
+	case params::LOCAL_MODULATOR_1_PITCH_ADJUST:
+		return "FM Mod 2 Pitch";
+	case params::LOCAL_HPF_FREQ:
+		return "HPF Freq";
+	case params::LOCAL_LFO_LOCAL_FREQ_1:
+		return "LFO2 Rate";
+	case params::LOCAL_LFO_LOCAL_FREQ_2:
+		return "LFO4 Rate";
+	case params::LOCAL_ENV_0_ATTACK:
+		return "Env1 Attack";
+	case params::LOCAL_ENV_1_ATTACK:
+		return "Env2 Attack";
+	case params::LOCAL_ENV_2_ATTACK:
+		return "Env3 Attack";
+	case params::LOCAL_ENV_3_ATTACK:
+		return "Env4 Attack";
+	case params::LOCAL_ENV_0_DECAY:
+		return "Env1 Decay";
+	case params::LOCAL_ENV_1_DECAY:
+		return "Env2 Decay";
+	case params::LOCAL_ENV_2_DECAY:
+		return "Env3 Decay";
+	case params::LOCAL_ENV_3_DECAY:
+		return "Env4 Decay";
+	case params::LOCAL_ENV_0_RELEASE:
+		return "Env1 Release";
+	case params::LOCAL_ENV_1_RELEASE:
+		return "Env2 Release";
+	case params::LOCAL_ENV_2_RELEASE:
+		return "Env3 Release";
+	case params::LOCAL_ENV_3_RELEASE:
+		return "Env4 Release";
+	case params::GLOBAL_VOLUME_POST_FX:
+		return "Volume (Post-FX)";
+	case params::GLOBAL_VOLUME_POST_REVERB_SEND:
+		return "Volume (Sidechain)";
+	case params::GLOBAL_REVERB_AMOUNT:
+		return "Reverb Send";
+	case params::GLOBAL_MOD_FX_DEPTH:
+		return "ModFX Depth";
+	case params::GLOBAL_DELAY_FEEDBACK:
+		return "Delay Feedback";
+	case params::GLOBAL_DELAY_RATE:
+		return "Delay Rate";
+	case params::GLOBAL_MOD_FX_RATE:
+		return "ModFX Rate";
+	case params::GLOBAL_LFO_FREQ_1:
+		return "LFO1 Rate";
+	case params::GLOBAL_LFO_FREQ_2:
+		return "LFO3 Rate";
+	case params::GLOBAL_ARP_RATE:
+		return "Arp Rate";
+	default:
+		return "Unknown";
+	}
 }
 
 // ============================================================================

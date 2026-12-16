@@ -1,10 +1,15 @@
 #pragma once
 
 #include "common/param_group_panel.h"
+#include "common/ui/gold_encoder.h"
+#include "common/ui/seven_seg_display.h"
 #include "plugins/deluge_fx/FxProcessor.h"
+#include "plugins/deluge_fx/FxRackView.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace deluge::vst {
 
@@ -20,43 +25,43 @@ public:
 
 	bool isInterestedInFileDrag(const juce::StringArray& files) override;
 	void filesDropped(const juce::StringArray& files, int x, int y) override;
+
+	// Programmatic test accessors
 	void refreshForTesting() { timerCallback(); }
+	[[nodiscard]] std::vector<std::string> collectUiBoundParamIds() const;
+	[[nodiscard]] FxRackView& getRackViewForTesting() noexcept { return *rackView_; }
+	[[nodiscard]] const FxRackView& getRackViewForTesting() const noexcept { return *rackView_; }
 
 private:
 	void timerCallback() override;
+	void drawDelugeFxLogo(juce::Graphics& g, juce::Rectangle<float> bounds) const;
 	void openFileChooser();
 	void saveXmlFile();
 
 	FxProcessor& processor_;
 	DelugeLookAndFeel lookAndFeel_;
 
-	// Top bar
-	StereoLevelMeter inMeter_{"IN"};
-	StereoLevelMeter outMeter_{"OUT"};
+	// Top Hardware Header (68 px)
+	juce::Label titleLabel_;
+	juce::Label subtitleBadge_;
 
-	juce::Slider inputTrimSlider_;
-	juce::Slider outputTrimSlider_;
-	juce::Slider dryWetSlider_;
-	juce::Label inputTrimLabel_;
-	juce::Label outputTrimLabel_;
-	juce::Label dryWetLabel_;
-	juce::ToggleButton bypassButton_{"Master Bypass"};
-	juce::Label bpmLabel_;
-	juce::Label grLabel_;
+	ui::GoldEncoder postLevelEncoder_{"POST LEVEL", false};
+	ui::GoldEncoder panEncoder_{"PAN", true};
+
+	ui::SevenSegDisplay bpmSevenSeg_{4};
+	ui::SevenSegDisplay grSevenSeg_{4};
+	StereoLevelMeter outMeter_{"OUT"};
 
 	juce::TextButton loadButton_{"Load FX XML"};
 	juce::TextButton saveButton_{"Save FX XML"};
-	juce::TextButton resetButton_{"Reset Neutral"};
 
-	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inTrimAtt_;
-	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outTrimAtt_;
-	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> dryWetAtt_;
-	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt_;
+	// Single 2x5 10-Stage Rack View (Viewport-wrapped below 960x560)
+	std::unique_ptr<FxRackView> rackView_;
 
-	// Declarative tabs
-	juce::TabbedComponent tabs_{juce::TabbedButtonBar::TabsAtTop};
 	std::unique_ptr<juce::FileChooser> fileChooser_;
 	uint64_t lastObservedPresetGen_{0};
+	juce::String transientSevenSegText_;
+	int transientCountdownTicks_{0};
 };
 
 } // namespace deluge::vst

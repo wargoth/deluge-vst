@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/param_bridge.h"
+#include "common/ui/deluge_look_and_feel.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,7 +10,7 @@
 
 namespace deluge::vst {
 
-/// Lightweight pure-2D software-rendered stereo peak/RMS level meter.
+/// Pure-2D software-rendered segmented hardware LED stereo level meter with peak-hold tick.
 class StereoLevelMeter final : public juce::Component {
 public:
 	explicit StereoLevelMeter(juce::String titleText = "OUT");
@@ -22,16 +23,10 @@ private:
 	juce::String title_;
 	float leftDb_{-60.0f};
 	float rightDb_{-60.0f};
-};
-
-/// Clean flat dark LookAndFeel using pure 2D JUCE software rendering (WSLg-safe).
-class DelugeLookAndFeel final : public juce::LookAndFeel_V4 {
-public:
-	DelugeLookAndFeel();
-	~DelugeLookAndFeel() override = default;
-
-	void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPosProportional,
-	                      float rotaryStartAngle, float rotaryEndAngle, juce::Slider& slider) override;
+	float leftPeakDb_{-60.0f};
+	float rightPeakDb_{-60.0f};
+	int leftHoldFrames_{0};
+	int rightHoldFrames_{0};
 };
 
 /// Declarative parameter grid panel built from `{paramId, label, kind}` descriptors.

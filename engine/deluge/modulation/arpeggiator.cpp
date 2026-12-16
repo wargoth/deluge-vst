@@ -650,10 +650,11 @@ uint32_t ArpeggiatorBase::calculateSpreadVelocity(uint8_t velocity, int32_t spre
 // Returns if the arpeggiator should advance to next note or not
 bool ArpeggiatorBase::evaluateRhythm(uint32_t rhythm, bool isRatchet) {
 	// If it is a rachet, use the last normal note played index, but it it is not a ratchet, play the new rhythm index
+	const uint32_t safeRhythm = std::min<uint32_t>(rhythm, static_cast<uint32_t>(kMaxPresetArpRhythm));
 	int32_t rhythmPatternIndex = isRatchet ? lastNormalNotePlayedFromRhythm : notesPlayedFromRhythm;
-	int32_t numberOfRhythmSteps = arpRhythmPatterns[rhythm].length;
+	int32_t numberOfRhythmSteps = arpRhythmPatterns[safeRhythm].length;
 	rhythmPatternIndex = rhythmPatternIndex % numberOfRhythmSteps; // normalize the index just in case
-	return arpRhythmPatterns[rhythm].steps[rhythmPatternIndex];
+	return arpRhythmPatterns[safeRhythm].steps[rhythmPatternIndex];
 }
 
 // Returns if the arpeggiator should play the next note or not
@@ -799,7 +800,8 @@ void ArpeggiatorBase::increaseSequenceIndexes(uint32_t maxSequenceLength, uint32
 		notesPlayedFromSequence++;
 	}
 	// Rhythm
-	notesPlayedFromRhythm = (notesPlayedFromRhythm + 1) % arpRhythmPatterns[rhythm].length;
+	const uint32_t safeRhythm = std::min<uint32_t>(rhythm, static_cast<uint32_t>(kMaxPresetArpRhythm));
+	notesPlayedFromRhythm = (notesPlayedFromRhythm + 1) % arpRhythmPatterns[safeRhythm].length;
 }
 
 void ArpeggiatorForDrum::switchNoteOn(ArpeggiatorSettings* settings, ArpReturnInstruction* instruction,

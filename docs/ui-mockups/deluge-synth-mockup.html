@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DelugeSynth UI Mockup — 1160&times;740</title>
+<style>
+  :root {
+    --bg-chassis: #121417;
+    --bg-well: #191C21;
+    --bg-scope: #0C0F14;
+    --bg-header: #15181D;
+    --border-silk: rgba(228, 234, 243, 0.28);
+    --border-bracket: rgba(228, 234, 243, 0.65);
+    --text-primary: #E4EAF3;
+    --text-muted: #8E9BAE;
+    --gold-hi: #E8CE82;
+    --gold-mid: #C8A85A;
+    --gold-lo: #8A6D2F;
+    --red-7seg: #FF3B30;
+    --cyan: #38D9FF;
+    --magenta: #E84CFF;
+    --amber: #FFB020;
+    --mint: #3EE089;
+    --blue-env: #3BA4FF;
+    --green-lfo: #4CD964;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #090B0E; color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .stage-wrap {
+    max-width: 1240px;
+    margin: 14px auto 32px;
+    padding: 0 16px;
+  }
+  /* Preview Toolbar (Outside Plugin Chassis) */
+  .preview-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: #14171C; border: 1px solid var(--border-silk); border-radius: 6px;
+    padding: 9px 14px; margin-bottom: 14px;
+  }
+  .tb-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .tb-btn, .tb-link {
+    background: var(--bg-scope); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 4px;
+    padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .tb-btn:hover, .tb-link:hover { border-color: var(--cyan); color: var(--cyan); }
+  .tb-btn.active { background: #162B36; border-color: var(--cyan); color: var(--cyan); }
+  .tb-btn.warn-on { background: #2D1F0B; border-color: var(--amber); color: var(--amber); }
+
+  /* 1160x740 Plugin Chassis */
+  .chassis-scroll { overflow-x: auto; padding-bottom: 8px; }
+  .chassis {
+    width: 1160px; height: 740px; margin: 0 auto;
+    display: flex; align-items: stretch;
+    background: var(--bg-chassis); border: 1px solid rgba(228,234,243,0.34);
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.75);
+  }
+  .walnut-cheek {
+    width: 18px; flex-shrink: 0; position: relative;
+    background: linear-gradient(90deg, #3A2212 0%, #6B4425 48%, #4E311B 82%, #261409 100%);
+    border-right: 1px solid #241309;
+    box-shadow: inset 0 0 8px rgba(0,0,0,0.45);
+    overflow: hidden;
+  }
+  .walnut-cheek::after {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(180deg, rgba(255,220,170,0.03) 0px, rgba(0,0,0,0.08) 14px, rgba(255,220,170,0.02) 28px);
+    pointer-events: none;
+  }
+  .walnut-cheek.right { border-right: none; border-left: 1px solid #241309; }
+  .chassis-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  /* Top Hardware Header (68px) */
+  .hw-header {
+    height: 68px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--bg-header); border-bottom: 1px solid var(--border-silk);
+  }
+  .brand-block { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .patch-meta { display: flex; flex-direction: column; gap: 2px; min-width: 150px; }
+  .patch-name {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.03em; color: var(--text-primary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .badge-row { display: flex; align-items: center; gap: 5px; }
+  .mini-badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 3px;
+    background: var(--bg-scope); border: 1px solid var(--border-silk); color: var(--text-muted);
+  }
+  .mini-badge.mode { color: var(--cyan); border-color: rgba(56,217,255,0.45); }
+  .mini-badge.fw { color: var(--gold-hi); border-color: rgba(200,168,90,0.4); }
+
+  .xml-btns { display: flex; gap: 4px; }
+  .hw-btn {
+    background: var(--bg-well); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 3px;
+    padding: 4px 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .hw-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  /* Warning Banner */
+  .warn-banner {
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 5px 14px; background: #261808;
+    border-bottom: 1px solid rgba(255, 176, 32, 0.55);
+    color: #FFD06B; font-size: 11px;
+  }
+  .warn-banner.visible { display: flex; }
+
+  /* Tab Bar */
+  .tab-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; height: 32px;
+    background: #101317; border-bottom: 1px solid var(--border-silk);
+  }
+  .tab-list { display: flex; gap: 4px; height: 100%; align-items: flex-end; }
+  .tab-btn {
+    background: transparent; color: var(--text-muted); border: 1px solid transparent; border-bottom: none;
+    border-top-left-radius: 4px; border-top-right-radius: 4px;
+    padding: 6px 14px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .tab-btn:hover { color: var(--text-primary); }
+  .tab-btn.active {
+    background: var(--bg-chassis); color: var(--cyan);
+    border-color: var(--border-silk);
+  }
+  .tab-hint { font-size: 10px; color: var(--text-muted); }
+
+  /* Tab Content Area */
+  .tab-body { flex: 1; padding: 9px 11px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; }
+  .tab-panel { display: none; flex: 1; flex-direction: column; gap: 7px; min-height: 0; }
+  .tab-panel.active { display: flex; }
+
+  /* Silkscreen Module Box */
+  .mod-box {
+    position: relative; background: var(--bg-well);
+    border: 1px solid var(--border-silk); border-radius: 5px;
+    padding: 7px 8px; display: flex; flex-direction: column; gap: 5px; min-height: 0;
+  }
+  .mod-box::before, .mod-box::after {
+    content: ""; position: absolute; width: 7px; height: 7px;
+    border-color: var(--border-bracket); border-style: solid; pointer-events: none;
+  }
+  .mod-box::before { top: -1px; left: -1px; border-width: 1.5px 0 0 1.5px; }
+  .mod-box::after  { bottom: -1px; right: -1px; border-width: 0 1.5px 1.5px 0; }
+  .mod-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 5px;
+    border-bottom: 1px solid rgba(228,234,243,0.1); padding-bottom: 3px;
+  }
+  .mod-title {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--text-primary); white-space: nowrap;
+  }
+  .mod-sub { font-size: 9px; color: var(--text-muted); font-family: ui-monospace, monospace; white-space: nowrap; }
+
+  /* SYNTH Upper 4-Column Row */
+  .synth-upper {
+    display: grid; grid-template-columns: 272px 286px 308px 1fr; gap: 7px; min-height: 306px;
+  }
+  .knob-row { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-around; align-items: flex-start; }
+  .ctrl-pair { display: flex; align-items: center; gap: 5px; }
+  select.hw-sel {
+    background: var(--bg-scope); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 3px;
+    padding: 2px 4px; font-size: 10px; font-family: inherit; cursor: pointer;
+  }
+  select.hw-sel:hover { border-color: var(--cyan); }
+  .mini-toggle {
+    background: #1B2028; color: var(--text-muted); border: 1px solid var(--border-silk);
+    border-radius: 3px; padding: 2px 6px; font-size: 9px; font-weight: 700; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .mini-toggle.on {
+    background: rgba(56,217,255,0.18); color: var(--cyan); border-color: var(--cyan);
+    box-shadow: 0 0 6px rgba(56,217,255,0.28);
+  }
+  .fm-strip {
+    display: none; border-top: 1px dashed rgba(232,206,130,0.35);
+    padding-top: 4px; margin-top: 2px;
+  }
+  .fm-strip.visible { display: block; }
+  .fm-badge { font-size: 8.5px; color: var(--gold-hi); font-weight: 700; letter-spacing: 0.07em; margin-bottom: 2px; }
+
+  /* DX7 6-Operator Panel inside Osc Cards */
+  .dx7-panel {
+    display: none; flex-direction: column; gap: 4px;
+    background: #0C0F14; border: 1px solid rgba(255,176,32,0.45); border-radius: 4px; padding: 4px 5px;
+  }
+  .dx7-panel.visible { display: flex; }
+  .dx7-top-bar { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+  .dx7-op-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+  .dx7-op-tile {
+    background: #141922; border: 1px solid rgba(228,234,243,0.22); border-radius: 3px;
+    padding: 2px 4px; font-family: ui-monospace, monospace; font-size: 8px; cursor: pointer; user-select: none;
+  }
+  .dx7-op-tile.carrier { border-color: rgba(56,217,255,0.55); }
+  .dx7-op-tile.modulator { border-color: rgba(255,176,32,0.45); }
+  .dx7-op-tile.off { opacity: 0.4; }
+  .dx7-fm-override {
+    display: none; padding: 3px 5px; border-radius: 3px;
+    background: rgba(255,176,32,0.12); border: 1px solid rgba(255,176,32,0.45);
+    color: #FFD06B; font-size: 8.5px; font-family: ui-monospace, monospace;
+  }
+  .dx7-fm-override.visible { display: block; }
+
+  /* SYNTH Lower Mod Dock (ENV 1-4 + LFO 1-4) */
+  .synth-lower {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; min-height: 210px;
+  }
+  .sub-tabs { display: flex; gap: 3px; }
+  .sub-tab {
+    background: var(--bg-scope); color: var(--text-muted); border: 1px solid rgba(228,234,243,0.2);
+    border-radius: 3px; padding: 2px 7px; font-size: 9.5px; font-weight: 700; cursor: pointer;
+  }
+  .sub-tab.active-env { background: rgba(59,164,255,0.18); color: #5AC8FA; border-color: #3BA4FF; }
+  .sub-tab.active-lfo { background: rgba(76,217,100,0.18); color: #A4F042; border-color: #4CD964; }
+
+  /* Inline Header & Expression Mod Source Pills */
+  .hdr-pill-row { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+  .expr-strip {
+    display: flex; flex-direction: column; gap: 4px; margin-top: auto;
+    padding-top: 5px; border-top: 1px dashed rgba(228,234,243,0.14);
+  }
+  .pill-tray { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+  .src-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 2px 5px; border-radius: 3px; background: var(--bg-scope);
+    border: 1px solid rgba(228,234,243,0.25); cursor: grab; user-select: none;
+    font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700;
+    transition: transform 0.08s ease, box-shadow 0.12s ease;
+  }
+  .src-pill:hover { transform: translateY(-1px); }
+  .src-pill.selected { box-shadow: 0 0 0 1.5px #FFFFFF; }
+  .src-pill .cnt {
+    font-size: 8.5px; padding: 0 3px; border-radius: 7px;
+    background: rgba(255,255,255,0.08); color: var(--text-muted);
+  }
+  .knob-cell {
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    padding: 2px; border-radius: 4px; border: 1px solid transparent; cursor: pointer;
+  }
+  .knob-cell.dimmed-ctrl { opacity: 0.42; }
+  .knob-cell.drop-ready { border-color: rgba(56,217,255,0.55); background: rgba(56,217,255,0.06); }
+  .knob-cell.drop-deny  { border-color: rgba(255,69,84,0.45); opacity: 0.65; }
+  .knob-slots { display: flex; gap: 2px; min-height: 12px; }
+  .k-slot {
+    font-family: ui-monospace, monospace; font-size: 7.5px; font-weight: 700;
+    padding: 0 3px; border-radius: 2px; background: var(--bg-scope); border: 1px solid;
+    cursor: pointer;
+  }
+
+  /* MATRIX Tab */
+  .matrix-split { display: grid; grid-template-columns: 1fr 485px; gap: 10px; flex: 1; min-height: 0; }
+  .cable-table-wrap { overflow-y: auto; flex: 1; border: 1px solid rgba(228,234,243,0.14); border-radius: 4px; background: var(--bg-scope); }
+  table.cable-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  table.cable-tbl th {
+    position: sticky; top: 0; background: #14181E; color: var(--text-muted);
+    font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em;
+    text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border-silk);
+  }
+  table.cable-tbl td { padding: 4px 7px; border-bottom: 1px solid rgba(228,234,243,0.08); vertical-align: middle; }
+  table.cable-tbl tr.unusable { opacity: 0.5; }
+  .pad-grid-16x8 {
+    display: grid; grid-template-columns: 62px repeat(16, 1fr); gap: 3px; align-items: center;
+  }
+  .pad-col-hdr {
+    font-family: ui-monospace, monospace; font-size: 8px; font-weight: 700;
+    text-align: center; color: var(--text-muted); white-space: nowrap;
+  }
+  .pad-row-hdr {
+    font-size: 9px; font-weight: 700; color: #CBD5E4; text-align: right; padding-right: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rgb-cell {
+    height: 24px; border-radius: 3px; border: 1px solid rgba(228,234,243,0.2);
+    background: #232730; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, monospace; font-size: 8px; font-weight: 700; color: transparent;
+  }
+  .rgb-cell:hover { border-color: #FFFFFF; }
+  .rgb-cell.pos { background: radial-gradient(circle, rgba(165,245,255,0.9) 0%, rgba(56,217,255,0.65) 70%, #103F4E 100%); border-color: #7BE8FF; color: #051319; }
+  .rgb-cell.neg { background: radial-gradient(circle, rgba(250,195,255,0.9) 0%, rgba(232,76,255,0.65) 70%, #4E1059 100%); border-color: #F49BFF; color: #19041E; }
+  .rgb-cell.clr { background: #2D1518; border-color: rgba(255,69,84,0.45); color: #FF8E97; font-size: 9px; }
+
+  /* FX 2x5 Signal-Chain Rack (Exact parity with DelugeFX) */
+  .rack-subbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 8px; background: #101317; border: 1px solid rgba(228,234,243,0.16); border-radius: 4px;
+    font-size: 9.5px; color: var(--text-muted);
+  }
+  .synth-fx-rack {
+    display: grid;
+    grid-template-columns: 1fr 12px 1fr 12px 1fr 12px 1fr 12px 1fr;
+    grid-template-rows: 1fr 15px 1fr;
+    gap: 4px; flex: 1; min-height: 0;
+  }
+  .fx-arrow {
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(228,234,243,0.7); font-size: 12px; font-weight: 700; user-select: none;
+  }
+  .fx-bridge {
+    grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 6px; color: rgba(228,234,243,0.65); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: 0.05em;
+  }
+  .stage-led {
+    width: 7px; height: 7px; border-radius: 50%; background: #3EE089;
+    box-shadow: 0 0 6px rgba(62,224,137,0.65); cursor: pointer; flex-shrink: 0;
+  }
+  .stage-led.off { background: #2D343E; box-shadow: none; }
+  .mod-box.stage-bypassed { opacity: 0.5; }
+  .inline-ctrls { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .pad-mini {
+    background: #1B2028; color: var(--text-muted); border: 1px solid var(--border-silk);
+    border-radius: 3px; padding: 2px 5px; font-size: 8px; font-weight: 700; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .pad-mini.on { background: rgba(56,217,255,0.18); color: var(--cyan); border-color: var(--cyan); }
+  .pad-mini.amber-on {
+    background: radial-gradient(circle, #FFEBB4 0%, #FFB020 70%, #5C3A08 100%);
+    color: #1C1102; border-color: #FFD06B; box-shadow: 0 0 8px rgba(255,176,32,0.5);
+  }
+  .pad-mini.mint-on {
+    background: radial-gradient(circle, #CEFFE6 0%, #3EE089 70%, #104A2D 100%);
+    color: #031A0E; border-color: #7EF2B2; box-shadow: 0 0 8px rgba(62,224,137,0.45);
+  }
+
+  /* ARP & GLB Dedicated Tabs */
+  .arp-split { display: grid; grid-template-columns: 1.08fr 1fr; gap: 8px; flex: 1; min-height: 0; }
+  .glb-split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .arp-ctrl-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .arp-subsec {
+    font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700;
+    color: var(--gold-hi); letter-spacing: 0.08em; text-transform: uppercase;
+    border-top: 1px dashed rgba(228,234,243,0.14); padding-top: 4px; margin-top: 1px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .arp-knob-row { display: flex; flex-wrap: wrap; gap: 2px 3px; justify-content: space-around; align-items: flex-start; }
+  .arp-knob-row .knob-cell { padding: 1px 2px; gap: 0; }
+  .arp-knob-row .knob-cell svg { width: 38px; height: 36px; }
+  .arp-knob-row .knob-slots { min-height: 10px; }
+  .fx-compact-knobs .knob-cell { padding: 1px 1px; gap: 0; }
+  .fx-compact-knobs .knob-cell svg { width: 34px; height: 32px; }
+  .fx-compact-knobs .knob-slots { min-height: 9px; }
+  .sub-pane { display: none; width: 100%; }
+  .sub-pane.active { display: flex; flex-direction: column; gap: 5px; }
+  .env-pane { display: none; justify-content: space-around; align-items: flex-start; width: 100%; }
+  .env-pane.active { display: flex; }
+
+  .mode-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 9px; border-radius: 4px; background: #10141B; border: 1px solid rgba(56,217,255,0.3);
+    font-size: 10px; color: var(--text-muted);
+  }
+  .mode-banner strong { color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="stage-wrap">
+  <!-- PREVIEW TOOLBAR OUTSIDE CHASSIS -->
+  <div class="preview-toolbar">
+    <div class="tb-group">
+      <a class="tb-link" href="index.html">&larr; Hub</a>
+      <a class="tb-link" href="deluge-fx-mockup.html">DelugeFX</a>
+      <a class="tb-link" href="skin-tokens-and-components.html">Tokens</a>
+    </div>
+    <div class="tb-group">
+      <span class="mono" style="font-size:11px;color:#8E9BAE;">DelugeSynth Finalized Layout &bull; 5 Tabs (SYNTH | MATRIX | FX | ARP | GLB) &bull; 132 APVTS Params</span>
+    </div>
+    <div class="tb-group">
+      <button class="tb-btn" id="showcaseDx7Btn" title="Switch Osc 1 to 6-Op DX7">Showcase DX7</button>
+      <button class="tb-btn" id="toggleWarnBtn">Sample Warning: OFF</button>
+      <span class="mono" style="font-size:10px;color:#E8CE82;">1160&times;740px &bull; Walnut Cheeks</span>
+    </div>
+  </div>
+
+  <!-- 1160x740 CHASSIS -->
+  <div class="chassis-scroll">
+    <div class="chassis" id="synthChassis">
+      <div class="walnut-cheek" aria-hidden="true"></div>
+      <div class="chassis-main">
+        <!-- TOP HARDWARE HEADER -->
+        <div class="hw-header">
+          <div class="brand-block">
+            <svg width="38" height="38" viewBox="0 0 42 42" xmlns="http://www.w3.org/2000/svg" aria-label="Deluge logo">
+              <rect x="1" y="1" width="40" height="40" rx="5" fill="#0C0F14" stroke="rgba(228,234,243,0.3)"/>
+              <g fill="#E4EAF3">
+                <rect x="8" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 10 19)"/>
+                <rect x="13" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 15 14)"/>
+                <rect x="18" y="7" width="4" height="4" rx="0.8" transform="rotate(-45 20 9)"/>
+                <rect x="13" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 15 24)"/>
+                <rect x="18" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 20 19)"/>
+                <rect x="23" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 25 14)"/>
+                <rect x="18" y="27" width="4" height="4" rx="0.8" transform="rotate(-45 20 29)"/>
+                <rect x="23" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 25 24)"/>
+                <rect x="28" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 30 19)"/>
+                <rect x="23" y="32" width="4" height="4" rx="0.8" transform="rotate(-45 25 34)" fill="#38D9FF"/>
+                <rect x="28" y="27" width="4" height="4" rx="0.8" transform="rotate(-45 30 29)" fill="#E84CFF"/>
+              </g>
+            </svg>
+            <div class="patch-meta">
+              <div class="patch-name">DELUGE SYNTH &bull; 042 Neon Saw Lead</div>
+              <div class="badge-row">
+                <span class="mini-badge fw">FW c1.3.0</span>
+                <select class="hw-sel" id="hdrSynthModeSel" data-param="synth_mode" title="synth_mode (Subtractive / FM / RingMod)" style="font-size:9.5px;font-weight:700;color:var(--cyan);border-color:rgba(56,217,255,0.45);padding:1px 5px;">
+                  <option value="0" selected>SUBTRACTIVE</option>
+                  <option value="1">FM</option>
+                  <option value="2">RINGMOD</option>
+                </select>
+                <span class="mini-badge" id="hdrCableBadge">5 / 32 MOD</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Red 4-Digit 7-Segment Readout -->
+          <svg id="hdrSevenSeg" width="136" height="46" viewBox="0 0 136 46" xmlns="http://www.w3.org/2000/svg" aria-label="7-segment display">
+            <rect x="1" y="1" width="134" height="44" rx="4" fill="#090B0E" stroke="rgba(228,234,243,0.28)"/>
+            <rect x="5" y="5" width="126" height="36" rx="3" fill="#120708"/>
+            <g id="hdrSegDigits"></g>
+          </svg>
+
+          <div class="xml-btns">
+            <button class="hw-btn" onclick="flashSeg('LOAD')">Load</button>
+            <button class="hw-btn" onclick="flashSeg('PSTE')">Paste</button>
+            <button class="hw-btn" onclick="flashSeg('COPY')">Copy</button>
+            <button class="hw-btn" onclick="flashSeg('SAVE')">Save</button>
+            <button class="hw-btn" onclick="flashSeg('INIT')">Init</button>
+          </div>
+
+          <!-- Stereo LED Meter (Master volume lives in VOICE OUT) -->
+          <div class="header-right">
+            <span class="mini-badge" id="hdrLevelBadge" title="Synced with VOICE OUT master volume">OUT 81%</span>
+            <!-- Stereo LED Meter -->
+            <svg width="28" height="48" viewBox="0 0 28 48" xmlns="http://www.w3.org/2000/svg" aria-label="Stereo output meter">
+              <rect x="1" y="1" width="26" height="46" rx="3" fill="#0C0F14" stroke="rgba(228,234,243,0.2)"/>
+              <g id="synthStereoMeter"></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- MISSING SAMPLE WARNING BANNER -->
+        <div class="warn-banner" id="warnBanner">
+          <span>&#9888; <strong>MISSING SAMPLE:</strong> <code>SAMPLES/LEAD/JUNO_SAW_C3.WAV</code> not found on disk &mdash; falling back to internal oscillator.</span>
+          <button class="hw-btn" id="dismissWarnBtn" style="border-color:rgba(255,176,32,0.6);color:#FFD06B;">Dismiss</button>
+        </div>
+
+        <!-- MAIN WORKSPACE (5 TABS) -->
+        <div id="synthWorkspace" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div class="tab-bar">
+            <div class="tab-list" id="synthTabs">
+              <button class="tab-btn active" data-tab="SYNTH">SYNTH</button>
+              <button class="tab-btn" data-tab="MATRIX">MATRIX</button>
+              <button class="tab-btn" data-tab="FX">FX</button>
+              <button class="tab-btn" data-tab="ARP">ARP</button>
+              <button class="tab-btn" data-tab="GLB">GLB</button>
+            </div>
+            <div class="tab-hint mono" id="modHintText">132 Unique APVTS Controls &bull; Active Mod: <span id="activeSrcLabel" style="color:var(--cyan);">NONE</span> &bull; Drag/Click pill &rarr; knob</div>
+          </div>
+
+          <div class="tab-body">
+            <!-- TAB 1: SYNTH -->
+            <div class="tab-panel active" id="tab-SYNTH">
+              <div class="mode-banner" id="modeBanner">
+                <span><strong id="modeBannerTitle">SUBTRACTIVE MODE</strong> &mdash; <span id="modeBannerDesc">Osc 1 &amp; Osc 2 (Sine..Sample &amp; 6-Op DX7) &rarr; Dual Filter &rarr; Voice Out &rarr; FX Rack (Drive &amp; Fold in Stage 2)</span></span>
+                <span class="mono" style="font-size:9px;color:#CBD5E4;">Select <b>DX7</b> in Osc 1/2 for 6-Op FM; header mode <b>FM</b> = 2-Mod/2-Car FM</span>
+              </div>
+              <div class="synth-upper">
+                <!-- OSC 1 -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title" id="osc1Title">OSC 1</span>
+                    <select class="hw-sel" id="osc1TypeSel" data-param="osc1_type" title="osc1_type">
+                      <option>Sine</option><option>Triangle</option><option>Square</option><option>Analog Square</option>
+                      <option selected>Saw</option><option>Analog Saw</option><option>Wavetable</option><option>Sample</option><option>DX7</option>
+                    </select>
+                  </div>
+                  <div class="scope-wrap" id="osc1ScopeWrap">
+                    <svg id="osc1Scope" width="100%" height="60" viewBox="0 0 240 60" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+                      <line x1="0" y1="30" x2="240" y2="30" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                      <path id="osc1Fill" d="" fill="rgba(56,217,255,0.12)"/>
+                      <path id="osc1Path" d="" fill="none" stroke="#38D9FF" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <div class="dx7-fm-override" id="osc1Dx7FmNote">FM MODE OVERRIDES OscType::DX7 &rarr; 2-Mod/2-Car FM</div>
+                  <div class="dx7-panel" id="osc1Dx7Panel">
+                    <div class="dx7-top-bar">
+                      <select class="hw-sel" id="osc1Dx7AlgSel" style="font-size:9px;padding:1px 3px;">
+                        <option value="1">Alg #1 (6&rarr;5&rarr;4&rarr;3 + 2&rarr;1)</option>
+                        <option value="5" selected>Alg #5 (3&times;2 Stacks)</option>
+                        <option value="18">Alg #18 (3-Mod &rarr; OP1)</option>
+                        <option value="32">Alg #32 (6 Carriers)</option>
+                      </select>
+                      <span class="mono" id="osc1Dx7FbBtn" style="font-size:8.5px;color:#FFB020;cursor:pointer;" title="Click to cycle DX7 Feedback 0-7">FB:5</span>
+                      <select class="hw-sel" id="osc1Dx7EngSel" style="font-size:9px;padding:1px 3px;" title="dx7enginemode">
+                        <option value="Auto" selected>Auto</option><option value="Modern">Modern</option><option value="MkI">MkI</option>
+                      </select>
+                    </div>
+                    <svg id="osc1Dx7Svg" width="100%" height="58" viewBox="0 0 240 58" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <div class="dx7-op-grid" id="osc1Dx7Ops"></div>
+                  </div>
+                  <div class="knob-row" id="osc1Knobs"></div>
+                  <div class="fm-strip" id="fmStrip1">
+                    <div class="fm-badge">FM MOD 1 &amp; CARRIER 1 (mod1_* / car1_fb)</div>
+                    <div class="knob-row" id="fm1Knobs"></div>
+                  </div>
+                </div>
+
+                <!-- OSC 2 & MIX -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title" id="osc2Title">OSC 2 &amp; MIX</span>
+                    <div class="ctrl-pair">
+                      <button class="mini-toggle" id="oscSyncBtn" data-param="osc_sync" title="osc_sync">SYNC</button>
+                      <select class="hw-sel" id="osc2TypeSel" data-param="osc2_type" title="osc2_type">
+                        <option>Sine</option><option>Triangle</option><option selected>Square</option><option>Analog Square</option>
+                        <option>Saw</option><option>Analog Saw</option><option>Wavetable</option><option>Sample</option><option>DX7</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="scope-wrap" id="osc2ScopeWrap">
+                    <svg id="osc2Scope" width="100%" height="60" viewBox="0 0 240 60" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+                      <line x1="0" y1="30" x2="240" y2="30" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                      <path id="osc2Fill" d="" fill="rgba(232,76,255,0.11)"/>
+                      <path id="osc2Path" d="" fill="none" stroke="#E84CFF" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <div class="dx7-fm-override" id="osc2Dx7FmNote">FM MODE OVERRIDES OscType::DX7 &rarr; 2-Mod/2-Car FM</div>
+                  <div class="dx7-panel" id="osc2Dx7Panel">
+                    <div class="dx7-top-bar">
+                      <select class="hw-sel" id="osc2Dx7AlgSel" style="font-size:9px;padding:1px 3px;">
+                        <option value="1" selected>Alg #1 (6&rarr;5&rarr;4&rarr;3 + 2&rarr;1)</option>
+                        <option value="5">Alg #5 (3&times;2 Stacks)</option>
+                        <option value="18">Alg #18 (3-Mod &rarr; OP1)</option>
+                        <option value="32">Alg #32 (6 Carriers)</option>
+                      </select>
+                      <span class="mono" id="osc2Dx7FbBtn" style="font-size:8.5px;color:#FFB020;cursor:pointer;" title="Click to cycle DX7 Feedback 0-7">FB:4</span>
+                      <select class="hw-sel" id="osc2Dx7EngSel" style="font-size:9px;padding:1px 3px;" title="dx7enginemode">
+                        <option value="Auto" selected>Auto</option><option value="Modern">Modern</option><option value="MkI">MkI</option>
+                      </select>
+                    </div>
+                    <svg id="osc2Dx7Svg" width="100%" height="58" viewBox="0 0 240 58" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <div class="dx7-op-grid" id="osc2Dx7Ops"></div>
+                  </div>
+                  <div class="knob-row" id="osc2Knobs"></div>
+                  <div class="fm-strip" id="fmStrip2">
+                    <div class="fm-badge" style="display:flex;justify-content:space-between;align-items:center;">
+                      <span>FM MOD 2 &amp; CARRIER 2</span>
+                      <button class="mini-toggle" id="mod2ToMod1Btn" data-param="mod2_to_mod1" style="padding:1px 5px;font-size:8.5px;" title="mod2_to_mod1">M2&rarr;M1</button>
+                    </div>
+                    <div class="knob-row" id="fm2Knobs"></div>
+                  </div>
+                </div>
+
+                <!-- DUAL FILTER -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title">DUAL FILTER</span>
+                    <div class="ctrl-pair">
+                      <select class="hw-sel" id="lpfModeSel" data-param="lpf_mode" title="lpf_mode">
+                        <option>12dB</option><option selected>24dB</option><option>24dB Drive</option><option>SVF Band</option><option>SVF Notch</option><option>Off</option>
+                      </select>
+                      <select class="hw-sel" id="filterRouteSel" data-param="filter_route" title="filter_route">
+                        <option selected>H&rarr;L</option><option>L&rarr;H</option><option>Par</option>
+                      </select>
+                      <select class="hw-sel" id="hpfModeSel" data-param="hpf_mode" title="hpf_mode">
+                        <option>SVF Band</option><option>SVF Notch</option><option selected>HP Lad</option><option>Off</option>
+                      </select>
+                    </div>
+                  </div>
+                  <svg id="synthFltSvg" width="100%" height="96" viewBox="0 0 308 96" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;cursor:crosshair;">
+                    <line x1="0" y1="40" x2="308" y2="40" stroke="rgba(228,234,243,0.12)" stroke-dasharray="3 3"/>
+                    <path id="synthFltFill" d="" fill="rgba(56,217,255,0.12)"/>
+                    <path id="synthFltPath" d="" fill="none" stroke="#38D9FF" stroke-width="2"/>
+                    <circle id="synthHpfNode" cx="44" cy="40" r="5.5" fill="#E84CFF" stroke="#FFF" stroke-width="1.4"/>
+                    <circle id="synthLpfNode" cx="205" cy="30" r="5.5" fill="#38D9FF" stroke="#FFF" stroke-width="1.4"/>
+                  </svg>
+                  <div class="knob-row" id="filterKnobs"></div>
+                </div>
+
+                <!-- VOICE OUT (wavefold/clipping moved to FX Stage 2; Expression Mod Pills inline) -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title">VOICE OUT</span>
+                    <span class="mod-sub">AMP &bull; GLIDE</span>
+                  </div>
+                  <div class="knob-row" id="voiceOutKnobs" style="margin-top:2px;"></div>
+                  <div class="expr-strip">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                      <span class="mod-title" style="font-size:9px;letter-spacing:0.08em;">EXPRESSION MOD SOURCES</span>
+                      <span class="mod-sub" style="font-size:8.5px;">Drag/Click &rarr; Knob</span>
+                    </div>
+                    <div class="pill-tray" id="exprSourcePills"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- LOWER MOD DOCK (ENV 1-4 & LFO 1-4 with inline source pills) -->
+              <div class="synth-lower">
+                <!-- ENV 1-4 -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <div class="sub-tabs" id="envSubTabs">
+                      <button class="sub-tab active-env" data-env="1">ENV 1</button>
+                      <button class="sub-tab" data-env="2">ENV 2</button>
+                      <button class="sub-tab" data-env="3">ENV 3</button>
+                      <button class="sub-tab" data-env="4">ENV 4</button>
+                    </div>
+                    <div class="hdr-pill-row" id="envHeaderPills"></div>
+                  </div>
+                  <svg id="synthEnvSvg" width="100%" height="92" viewBox="0 0 520 92" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+                    <path id="synthEnvFill" d="" fill="rgba(59,164,255,0.15)"/>
+                    <path id="synthEnvPath" d="" fill="none" stroke="#3BA4FF" stroke-width="2"/>
+                    <circle id="envDotA" cx="30" cy="12" r="4" fill="#3BA4FF" stroke="#FFF" stroke-width="1.2"/>
+                    <circle id="envDotD" cx="150" cy="36" r="4" fill="#3BA4FF" stroke="#FFF" stroke-width="1.2"/>
+                    <circle id="envDotR" cx="380" cy="82" r="4" fill="#3BA4FF" stroke="#FFF" stroke-width="1.2"/>
+                  </svg>
+                  <div id="envKnobsHost"></div>
+                </div>
+
+                <!-- LFO 1-4 -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <div class="sub-tabs" id="lfoSubTabs">
+                      <button class="sub-tab active-lfo" data-lfo="1">LFO 1</button>
+                      <button class="sub-tab" data-lfo="2">LFO 2</button>
+                      <button class="sub-tab" data-lfo="3">LFO 3</button>
+                      <button class="sub-tab" data-lfo="4">LFO 4</button>
+                    </div>
+                    <div class="hdr-pill-row" id="lfoHeaderPills"></div>
+                  </div>
+                  <svg id="synthLfoSvg" width="100%" height="92" viewBox="0 0 520 92" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;">
+                    <line x1="0" y1="46" x2="520" y2="46" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                    <path id="synthLfoFill" d="" fill="rgba(76,217,100,0.14)"/>
+                    <path id="synthLfoPath" d="" fill="none" stroke="#4CD964" stroke-width="2"/>
+                    <line id="lfoPhaseBar" x1="170" y1="6" x2="170" y2="86" stroke="rgba(164,240,66,0.65)" stroke-width="1.5" stroke-dasharray="3 2"/>
+                  </svg>
+                  <div id="lfoPanesHost"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: MATRIX -->
+            <div class="tab-panel" id="tab-MATRIX">
+              <div class="matrix-split">
+                <div class="mod-box" style="min-height:0;">
+                  <div class="mod-head">
+                    <span class="mod-title">PATCH CABLE MATRIX (DELUGE XML &lt;patchCables&gt;)</span>
+                    <span class="mod-sub" id="cableCounter">5 / 32 CABLES</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <select class="hw-sel" id="addCableSrc"></select>
+                    <span style="color:var(--text-muted);">&rarr;</span>
+                    <select class="hw-sel" id="addCableDst"></select>
+                    <button class="hw-btn" id="addCableBtn" style="border-color:var(--cyan);color:var(--cyan);">+ Add Cable</button>
+                  </div>
+                  <div class="cable-table-wrap">
+                    <table class="cable-tbl">
+                      <thead>
+                        <tr><th>Source</th><th>Destination</th><th>Pol</th><th>Depth (-50..+50)</th><th>Depth Mod</th><th></th></tr>
+                      </thead>
+                      <tbody id="cableTableBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title">16&times;8 DELUGE RGB SILICONE PAD GRID</span>
+                    <span class="mod-sub">15 Sources + Clear &times; 8 Dests</span>
+                  </div>
+                  <div class="pad-grid-16x8" id="matrixPadGrid"></div>
+                  <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--text-muted);margin-top:auto;">
+                    <span><span style="color:#38D9FF;">&#9632;</span> Cyan = Positive Depth</span>
+                    <span><span style="color:#E84CFF;">&#9632;</span> Magenta = Negative Depth</span>
+                    <span>Click pad to toggle &bull; Shift-click flips sign</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: FX (Hardware-Faithful 2x5 Signal-Chain Rack matching deluge-fx-mockup.html) -->
+            <div class="tab-panel" id="tab-FX">
+              <div class="rack-subbar">
+                <span class="mono" style="color:var(--cyan);font-weight:700;">DELUGE SYNTH FX SIGNAL CHAIN &mdash; 2&times;5 HARDWARE-FAITHFUL STAGES (PARITY WITH DELUGE FX)</span>
+                <span class="mono">100% HARDWARE PARITY WITH DELUGE FX &bull; CLICK LED TO TOGGLE STAGE</span>
+              </div>
+              <div class="synth-fx-rack" id="synthFxRack">
+                <!-- ROW 1: 1. DUAL FILTER -> 2. DRIVE & FOLD -> 3. LO-FI CRUSH -> 4. MOD FX / GRAIN -> 5. 2-BAND EQ -->
+                <div class="mod-box" data-fx-stage="1">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">1. DUAL FILTER</span></div>
+                    <span class="mod-sub" style="color:var(--cyan);">LINKED TO SYNTH</span>
+                  </div>
+                  <svg id="fxFilterSummarySvg" width="100%" height="56" viewBox="0 0 180 56" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <line x1="0" y1="24" x2="180" y2="24" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                    <path d="M 0 50 Q 22 24 38 24 L 120 24 Q 134 10 144 24 Q 160 46 180 52" fill="rgba(56,217,255,0.1)" stroke="#38D9FF" stroke-width="1.8"/>
+                    <circle cx="38" cy="24" r="3.5" fill="#E84CFF" stroke="#FFF" stroke-width="1"/>
+                    <circle cx="136" cy="17" r="3.5" fill="#38D9FF" stroke="#FFF" stroke-width="1"/>
+                  </svg>
+                  <div class="mono" id="fxFilterLiveSummary" style="font-size:8.5px;color:#CBD5E4;line-height:1.35;">H&rarr;L &bull; LPF 24dB (65%) &bull; HPF HP Lad (14%)</div>
+                  <button class="hw-btn" id="jumpToFilterBtn" style="margin-top:auto;font-size:8.5px;">Edit Dual Filter in SYNTH &rarr;</button>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="2">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">2. DRIVE &amp; FOLD</span></div>
+                    <span class="mod-sub">FOLD &amp; SAT</span>
+                  </div>
+                  <svg width="100%" height="62" viewBox="0 0 180 62" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <line x1="0" y1="31" x2="180" y2="31" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                    <line x1="90" y1="0" x2="90" y2="62" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                    <path d="M 8 54 Q 48 52 64 12 T 90 31 T 116 50 Q 132 10 172 8" fill="none" stroke="#FFB020" stroke-width="2"/>
+                  </svg>
+                  <div class="knob-row" id="sfxDriveKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="3">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">3. LO-FI CRUSH</span></div>
+                    <span class="mod-sub">DECIMATE</span>
+                  </div>
+                  <svg width="100%" height="62" viewBox="0 0 180 62" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <path d="M 6 48 H 30 V 18 H 54 V 10 H 78 V 30 H 102 V 52 H 126 V 38 H 150 V 20 H 174" fill="none" stroke="#38D9FF" stroke-width="1.8"/>
+                  </svg>
+                  <div class="knob-row" id="sfxLofiKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="4">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">4. MOD FX / GRAIN</span></div>
+                    <select class="hw-sel" data-param="modfx_type" title="modfx_type" style="max-width:74px;">
+                      <option selected>Off</option><option>Flanger</option><option>Chorus</option><option>Phaser</option><option>Stereo Chorus</option><option>Warble</option><option>Dimension</option><option>Grain</option>
+                    </select>
+                  </div>
+                  <svg width="100%" height="46" viewBox="0 0 180 46" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <line x1="0" y1="23" x2="180" y2="23" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                    <path d="M 6 23 Q 28 6 50 23 T 94 23 T 138 23 T 174 23" fill="none" stroke="#38D9FF" stroke-width="1.8"/>
+                    <path d="M 6 23 Q 34 40 62 23 T 118 23 T 174 23" fill="none" stroke="#E84CFF" stroke-width="1.4" opacity="0.8"/>
+                  </svg>
+                  <div class="knob-row" id="sfxModKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="5">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">5. 2-BAND EQ</span></div>
+                    <span class="mod-sub">BASS &amp; TREBLE</span>
+                  </div>
+                  <svg width="100%" height="46" viewBox="0 0 180 46" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <line x1="0" y1="23" x2="180" y2="23" stroke="rgba(228,234,243,0.14)" stroke-dasharray="3 3"/>
+                    <path d="M 0 15 Q 42 15 62 23 L 118 23 Q 140 16 180 16" fill="none" stroke="#3EE089" stroke-width="2"/>
+                    <circle cx="42" cy="15" r="3.5" fill="#3EE089" stroke="#FFF" stroke-width="1"/>
+                    <circle cx="140" cy="16" r="3.5" fill="#38D9FF" stroke="#FFF" stroke-width="1"/>
+                  </svg>
+                  <div class="knob-row fx-compact-knobs" id="sfxEqKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <!-- SIGNAL CHAIN BRIDGE -->
+                <div class="fx-bridge">
+                  <span>&#8627; ROW 1: DUAL FILTER &rarr; DRIVE &amp; FOLD &rarr; LO-FI CRUSH &rarr; MOD FX / GRAIN &rarr; 2-BAND EQ</span>
+                  <span>ROW 2: DELAY &rarr; STUTTER &rarr; REVERB &rarr; COMPRESSOR &rarr; SIDECHAIN DUCK &#8627;</span>
+                </div>
+
+                <!-- ROW 2: 6. DELAY -> 7. STUTTER -> 8. REVERB -> 9. COMPRESSOR -> 10. SIDECHAIN DUCK -->
+                <div class="mod-box" data-fx-stage="6">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">6. DELAY</span></div>
+                    <span class="mod-sub">STEREO</span>
+                  </div>
+                  <div class="inline-ctrls">
+                    <button class="pad-mini on" data-param="delay_pingpong" title="delay_pingpong">PING-PONG</button>
+                    <button class="pad-mini" data-param="delay_analog" title="delay_analog">ANALOG</button>
+                  </div>
+                  <div class="inline-ctrls">
+                    <select class="hw-sel" style="flex:1;" data-param="delay_sync" title="delay_sync"><option selected>Off</option><option>Whole</option><option>1/2</option><option>1/4</option><option>1/8</option><option>1/16</option><option>1/32</option></select>
+                    <select class="hw-sel" style="flex:1;" data-param="delay_sync_type" title="delay_sync_type"><option selected>Even</option><option>Triplet</option><option>Dotted</option></select>
+                  </div>
+                  <svg width="100%" height="36" viewBox="0 0 180 36" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <line x1="16" y1="31" x2="16" y2="5" stroke="#38D9FF" stroke-width="3"/>
+                    <line x1="48" y1="31" x2="48" y2="10" stroke="#E84CFF" stroke-width="3"/>
+                    <line x1="80" y1="31" x2="80" y2="15" stroke="#38D9FF" stroke-width="3"/>
+                    <line x1="112" y1="31" x2="112" y2="20" stroke="#E84CFF" stroke-width="3"/>
+                    <line x1="144" y1="31" x2="144" y2="25" stroke="#38D9FF" stroke-width="3"/>
+                  </svg>
+                  <div class="knob-row" id="sfxDelayKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="7">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">7. STUTTER</span></div>
+                    <button class="pad-mini" id="synthStutterBtn" data-param="stutter_trig" title="stutter_trig">HOLD</button>
+                  </div>
+                  <div class="inline-ctrls">
+                    <button class="pad-mini on" data-param="stutter_quantized" title="stutter_quantized">QUANTIZED</button>
+                    <button class="pad-mini" data-param="stutter_reverse" title="stutter_reverse">REVERSE</button>
+                    <button class="pad-mini" data-param="stutter_pingpong" title="stutter_pingpong">PING-PONG</button>
+                  </div>
+                  <svg width="100%" height="46" viewBox="0 0 180 46" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <rect x="8"  y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.24)" stroke="#FFB020"/>
+                    <rect x="36" y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.36)" stroke="#FFB020"/>
+                    <rect x="64" y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.5)" stroke="#FFB020"/>
+                    <rect x="92" y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.36)" stroke="#FFB020"/>
+                    <rect x="120" y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.24)" stroke="#FFB020"/>
+                    <rect x="148" y="10" width="22" height="26" rx="2" fill="rgba(255,176,32,0.14)" stroke="#FFB020"/>
+                  </svg>
+                  <div class="knob-row" id="sfxStutterKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="8">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">8. REVERB</span></div>
+                    <select class="hw-sel" data-param="reverb_model" title="reverb_model"><option>Freeverb</option><option selected>Mutable</option><option>Digital</option></select>
+                  </div>
+                  <svg width="100%" height="36" viewBox="0 0 180 36" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <path d="M 6 31 Q 22 5 50 10 T 106 20 T 174 31" fill="rgba(56,217,255,0.12)" stroke="#38D9FF" stroke-width="1.8"/>
+                    <text x="8" y="13" fill="#8E9BAE" font-family="monospace" font-size="7.5">TAIL DECAY &amp; FILTER</text>
+                  </svg>
+                  <div class="knob-row fx-compact-knobs" id="sfxReverbKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="9">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">9. COMPRESSOR</span></div>
+                    <span class="mod-sub">RMS BUS</span>
+                  </div>
+                  <svg width="100%" height="36" viewBox="0 0 180 36" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <rect x="6" y="6" width="168" height="6" rx="2" fill="#1A1F28"/>
+                    <rect x="108" y="6" width="66" height="6" rx="2" fill="#FFB020"/>
+                    <text x="8" y="21" fill="#8E9BAE" font-family="monospace" font-size="7.5">GR -2.4 dB (0 = OFF)</text>
+                    <path d="M 8 32 L 96 19 L 172 13" fill="none" stroke="#3EE089" stroke-width="1.6"/>
+                  </svg>
+                  <div class="knob-row fx-compact-knobs" id="sfxCompKnobs" style="margin-top:auto;"></div>
+                </div>
+
+                <div class="fx-arrow">&rarr;</div>
+
+                <div class="mod-box" data-fx-stage="10">
+                  <div class="mod-head">
+                    <div style="display:flex;align-items:center;gap:4px;"><span class="stage-led"></span><span class="mod-title">10. SIDECHAIN DUCK</span></div>
+                    <span class="src-pill" id="scHeaderPill" data-mod-source="SC" style="border-color:#E84CFF;padding:1px 4px;"></span>
+                  </div>
+                  <div class="inline-ctrls">
+                    <select class="hw-sel" style="flex:1;" data-param="sidechain_sync" title="sidechain_sync"><option>Off</option><option selected>1/4</option><option>1/8</option><option>1/16</option></select>
+                    <select class="hw-sel" style="flex:1;" data-param="sidechain_sync_type" title="sidechain_sync_type"><option selected>Even</option><option>Triplet</option><option>Dotted</option></select>
+                  </div>
+                  <svg width="100%" height="40" viewBox="0 0 180 40" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                    <path d="M 6 35 Q 30 35 48 16 Q 76 16 92 35 Q 118 35 136 16 Q 162 16 174 33" fill="rgba(232,76,255,0.12)" stroke="#E84CFF" stroke-width="1.8"/>
+                  </svg>
+                  <div class="knob-row" id="sfxScKnobs" style="margin-top:auto;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: ARP (Full Community-Firmware Arpeggiator: 25 Params) -->
+            <div class="tab-panel" id="tab-ARP">
+              <div class="arp-split">
+                <!-- LEFT: 16-Step Pattern Sequencer SVG + Core, Timing & Pattern Controls -->
+                <div class="mod-box" style="gap:4px;">
+                  <div class="mod-head">
+                    <span class="mod-title">ARPEGGIATOR PATTERN &amp; STEP SEQUENCER</span>
+                    <div style="display:flex;gap:5px;align-items:center;">
+                      <label class="mod-sub">MODE</label>
+                      <select class="hw-sel" id="arpModeSel" data-param="arp_mode" title="arp_mode"><option selected>Off</option><option>Arp</option></select>
+                    </div>
+                  </div>
+                  <svg id="arpPatternSvg" width="100%" height="156" viewBox="0 0 600 156" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;cursor:pointer;"></svg>
+
+                  <div class="arp-ctrl-row">
+                    <label class="mod-sub">NOTE</label>
+                    <select class="hw-sel" id="arpNoteModeSel" data-param="arp_note_mode" title="arp_note_mode">
+                      <option selected>Up</option><option>Down</option><option>Up/Down</option><option>Random</option><option>Walk 1</option><option>Walk 2</option><option>Walk 3</option><option>As Played</option><option>Pattern</option>
+                    </select>
+                    <label class="mod-sub">OCT</label>
+                    <select class="hw-sel" id="arpOctModeSel" data-param="arp_oct_mode" title="arp_oct_mode">
+                      <option selected>Up</option><option>Down</option><option>Up/Down</option><option>Alternate</option><option>Random</option>
+                    </select>
+                    <label class="mod-sub">SYNC</label>
+                    <select class="hw-sel" id="arpSyncSel" data-param="arp_sync" title="arp_sync">
+                      <option selected>Off</option><option>Whole</option><option>1/2</option><option>1/4</option><option>1/8</option><option>1/16</option><option>1/32</option>
+                    </select>
+                    <select class="hw-sel" id="arpSyncTypeSel" data-param="arp_sync_type" title="arp_sync_type">
+                      <option selected>Even</option><option>Triplet</option><option>Dotted</option>
+                    </select>
+                  </div>
+
+                  <div class="arp-ctrl-row">
+                    <label class="mod-sub">STEP REPEAT</label>
+                    <select class="hw-sel" id="arpStepRepeatSel" data-param="arp_step_repeat" title="arp_step_repeat">
+                      <option value="1" selected>1x</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option><option value="6">6x</option><option value="7">7x</option><option value="8">8x</option>
+                    </select>
+                    <label class="mod-sub">MPE VEL</label>
+                    <select class="hw-sel" id="arpMpeVelSel" data-param="arp_mpe_velocity" title="arp_mpe_velocity">
+                      <option selected>Off</option><option>Aftertouch</option><option>MPE Y</option>
+                    </select>
+                    <span class="mod-sub" style="margin-left:auto;color:var(--cyan);">Click Pattern bars to edit order</span>
+                  </div>
+
+                  <div class="arp-subsec">
+                    <span>CORE TIMING &amp; PATTERN</span>
+                    <span>RATE &bull; GATE &bull; OCT &bull; RHYTHM &bull; SEQ LEN</span>
+                  </div>
+                  <div class="arp-knob-row" id="arpCoreKnobs" style="margin:auto 0;"></div>
+
+                  <div class="mode-banner" style="margin-top:auto;">
+                    <span>Clock: <strong>HOST / INTERNAL</strong> &bull; <strong>MODE = Arp</strong> engages</span>
+                    <span class="mono">25 Arp Params</span>
+                  </div>
+                </div>
+
+                <!-- RIGHT: Probabilities (7 + Lock), Chords & Ratchets, Spread / Humanize (3) -->
+                <div class="mod-box" style="gap:4px;">
+                  <div class="mod-head">
+                    <span class="mod-title">PROBABILITY, RATCHETS &amp; HUMANIZE (25 PARAMS)</span>
+                    <button class="pad-mini" id="arpRandLockBtn" data-param="arp_randomizer_lock" title="arp_randomizer_lock">LOCK</button>
+                  </div>
+
+                  <div class="arp-subsec" style="border-top:none;padding-top:0;margin-top:0;">
+                    <span>CHORDS &amp; RATCHETS</span>
+                    <span>CHORD POLY &bull; RATCHET AMT</span>
+                  </div>
+                  <div class="arp-knob-row" id="arpRatchetKnobs"></div>
+
+                  <div class="arp-subsec">
+                    <span>RANDOMIZER &amp; STEP PROBABILITIES (7)</span>
+                    <span>LOCK FREEZES 16-STEP ROLLS</span>
+                  </div>
+                  <div class="arp-knob-row" id="arpProbKnobs"></div>
+
+                  <div class="arp-subsec">
+                    <span>SPREAD / HUMANIZE (3)</span>
+                    <span>VEL &bull; GATE &bull; OCTAVE</span>
+                  </div>
+                  <div class="arp-knob-row" id="arpSpreadKnobs" style="margin:auto 0;"></div>
+
+                  <div class="mode-banner" style="margin-top:auto;">
+                    <span>Community Firmware <strong>c1.3.0</strong> Arpeggiator</span>
+                    <span class="mono">16-Step Lock &bull; MPE Vel</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 5: GLB (Engine, Polyphony, Unison, MPE, DX7 & Patch Metadata) -->
+            <div class="tab-panel" id="tab-GLB">
+              <div class="glb-split">
+                <!-- ENGINE, VOICE & UNISON -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title">ENGINE, POLYPHONY &amp; UNISON</span>
+                    <button class="pad-mini" id="mpeBtn" data-param="mpe_enabled" title="mpe_enabled">MPE</button>
+                  </div>
+                  <div class="arp-ctrl-row">
+                    <label class="mod-sub">SYNTH MODE</label>
+                    <select class="hw-sel" id="glbSynthModeSel" data-mirror-param="synth_mode" title="Synced with header synth_mode">
+                      <option value="0" selected>Subtractive</option><option value="1">FM</option><option value="2">RingMod</option>
+                    </select>
+                    <label class="mod-sub">POLYPHONY</label>
+                    <select class="hw-sel" id="polyphonySel" data-param="polyphony" title="polyphony">
+                      <option>Auto</option><option selected>Poly</option><option>Mono</option><option>Legato</option><option>Choke</option>
+                    </select>
+                  </div>
+                  <svg id="unisonScopeSvg" width="100%" height="156" viewBox="0 0 460 140" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.18);border-radius:4px;"></svg>
+                  <div class="knob-row" id="unisonKnobs" style="margin-top:auto;"></div>
+                  <div class="mode-banner">
+                    <span>Master Output: <strong>VOICE OUT &rarr; VOLUME</strong></span>
+                    <span class="mono">Deluge Unison 1&ndash;8 Voices</span>
+                  </div>
+                </div>
+
+                <!-- DX7 ENGINE & XML PATCH SETTINGS -->
+                <div class="mod-box">
+                  <div class="mod-head">
+                    <span class="mod-title">DX7 ENGINE &amp; XML PATCH METADATA</span>
+                    <span class="mod-sub">FW c1.3.0 &bull; DELUGE XML</span>
+                  </div>
+                  <div class="arp-ctrl-row" style="padding:4px 0;">
+                    <label class="mod-sub">DX7 ENGINE MODE</label>
+                    <select class="hw-sel" id="glbDx7EngSel" title="dx7enginemode (sound.cpp / dx7note.cpp)">
+                      <option value="Auto" selected>0: Auto (MkI for Alg 4 &amp; 6 w/ FB&gt;0)</option>
+                      <option value="Modern">1: Modern (24-bit)</option>
+                      <option value="MkI">2: MkI (12-bit DAC)</option>
+                    </select>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px;background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:4px;padding:8px 10px;font-size:10px;color:var(--text-muted);" class="mono">
+                    <div><span style="color:var(--gold-hi);">PATCH:</span> <span style="color:var(--text-primary);">042 Neon Saw Lead.XML</span></div>
+                    <div><span style="color:var(--gold-hi);">EARLIEST FW:</span> <span style="color:var(--text-primary);">4.1.0 (c1.3.0 DX7 / Wavefold / Grain)</span></div>
+                    <div><span style="color:var(--gold-hi);">DX7 SYSEX:</span> <span style="color:var(--text-primary);" id="glbDx7Status">Inactive (Select DX7 in Osc 1/2 to inspect 6-Op graph)</span></div>
+                    <div><span style="color:var(--gold-hi);">CABLES:</span> <span style="color:var(--text-primary);" id="glbCableReadout">5 / 32 active (&lt;patchCables&gt;)</span></div>
+                  </div>
+                  <div class="mode-banner" style="margin-top:auto;">
+                    <span>DX7 cartridge presets load via <strong>Load XML</strong> (<code>dx7patch</code> + <code>dx7enginemode</code>).</span>
+                    <span class="mono">132 APVTS</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="walnut-cheek right" aria-hidden="true"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  const SOURCES = [
+    { id: "ENV1", engine: "ENVELOPE_0",   color: "#3BA4FF" },
+    { id: "ENV2", engine: "ENVELOPE_1",   color: "#5AC8FA" },
+    { id: "ENV3", engine: "ENVELOPE_2",   color: "#3BA4FF" },
+    { id: "ENV4", engine: "ENVELOPE_3",   color: "#5AC8FA" },
+    { id: "LFO1", engine: "LFO_GLOBAL_1", color: "#4CD964" },
+    { id: "LFO2", engine: "LFO_LOCAL_1",  color: "#A4F042" },
+    { id: "LFO3", engine: "LFO_GLOBAL_2", color: "#4CD964" },
+    { id: "LFO4", engine: "LFO_LOCAL_2",  color: "#A4F042" },
+    { id: "VEL",  engine: "VELOCITY",     color: "#FFB830" },
+    { id: "NOTE", engine: "NOTE",         color: "#FFB830" },
+    { id: "AT",   engine: "AFTERTOUCH",   color: "#FFB830" },
+    { id: "X",    engine: "X",            color: "#FFB830" },
+    { id: "Y",    engine: "Y",            color: "#FFB830" },
+    { id: "SC",   engine: "SIDECHAIN",    color: "#E84CFF" },
+    { id: "RND",  engine: "RANDOM",       color: "#E84CFF" }
+  ];
+
+  // Exact 132 UI-exposed SynthParamBridge::getParamDescriptors() entries (Full FX Parity + Complete Arp)
+  const SYNTH_PARAMS = [
+    ["synth_mode","Synth Mode","Osc & Mix","Choice","Subtractive"],["polyphony","Polyphony","Osc & Mix","Choice","Poly"],
+    ["osc1_type","Osc 1 Type","Osc & Mix","Choice","Saw"],["osc1_vol","Osc 1 Vol","Osc & Mix","Float","1.00"],
+    ["osc1_pw","Osc 1 PW","Osc & Mix","Float","0.50"],["osc1_wave","Osc 1 Wave","Osc & Mix","Float","0.50"],
+    ["osc1_transpose","Osc 1 Semi","Osc & Mix","Float","0 st"],["osc1_cents","Osc 1 Cents","Osc & Mix","Float","0 ct"],
+    ["osc2_type","Osc 2 Type","Osc & Mix","Choice","Square"],["osc2_vol","Osc 2 Vol","Osc & Mix","Float","0.78"],
+    ["osc2_pw","Osc 2 PW","Osc & Mix","Float","0.50"],["osc2_wave","Osc 2 Wave","Osc & Mix","Float","0.50"],
+    ["osc2_transpose","Osc 2 Semi","Osc & Mix","Float","-12 st"],["osc2_cents","Osc 2 Cents","Osc & Mix","Float","0 ct"],
+    ["osc_sync","Osc Sync","Osc & Mix","Bool","Off"],["noise_vol","Noise","Osc & Mix","Float","0.00"],
+    ["unison_num","Unison","Osc & Mix","Float","1 v"],["unison_detune","Detune","Osc & Mix","Float","8"],
+    ["unison_spread","Spread","Osc & Mix","Float","0"],["mod1_vol","FM Mod 1 Amt","Osc & Mix","Float","0.00"],
+    ["mod1_fb","FM Mod 1 FB","Osc & Mix","Float","0.00"],["mod2_vol","FM Mod 2 Amt","Osc & Mix","Float","0.00"],
+    ["mod2_fb","FM Mod 2 FB","Osc & Mix","Float","0.00"],["car1_fb","Car 1 FB","Osc & Mix","Float","0.00"],
+    ["car2_fb","Car 2 FB","Osc & Mix","Float","0.00"],["mod2_to_mod1","Mod2->Mod1","Osc & Mix","Bool","Off"],
+    ["volume","Volume","Osc & Mix","Float","0.81"],["pan","Pan","Osc & Mix","Float","0.00"],
+    ["pitch","Master Pitch","Osc & Mix","Float","0.50"],["portamento","Glide","Osc & Mix","Float","0.00"],
+    ["wavefold","Wavefold","Osc & Mix","Float","0.00"],["clipping","Saturation","Osc & Mix","Float","0"],
+    ["mpe_enabled","MPE Mode","Osc & Mix","Bool","Off"],
+
+    ["lpf_mode","LPF Mode","Filter & Env","Choice","24dB"],["lpf_freq","LPF Freq","Filter & Env","Float","0.65"],
+    ["lpf_res","LPF Res","Filter & Env","Float","0.10"],["lpf_morph","LPF Morph","Filter & Env","Float","0.00"],
+    ["hpf_mode","HPF Mode","Filter & Env","Choice","HP Ladder"],["hpf_freq","HPF Freq","Filter & Env","Float","0.00"],
+    ["hpf_res","HPF Res","Filter & Env","Float","0.00"],["hpf_morph","HPF Morph","Filter & Env","Float","0.00"],
+    ["filter_route","Filter Route","Filter & Env","Choice","H -> L"],
+    ["env1_attack","Env1 Attack","Filter & Env","Float","0.00"],["env1_decay","Env1 Decay","Filter & Env","Float","0.90"],
+    ["env1_sustain","Env1 Sustain","Filter & Env","Float","1.00"],["env1_release","Env1 Release","Filter & Env","Float","0.04"],
+    ["env2_attack","Env2 Attack","Filter & Env","Float","0.14"],["env2_decay","Env2 Decay","Filter & Env","Float","0.14"],
+    ["env2_sustain","Env2 Sustain","Filter & Env","Float","0.50"],["env2_release","Env2 Release","Filter & Env","Float","0.90"],
+    ["env3_attack","Env3 Attack","Filter & Env","Float","0.00"],["env3_decay","Env3 Decay","Filter & Env","Float","0.00"],
+    ["env3_sustain","Env3 Sustain","Filter & Env","Float","1.00"],["env3_release","Env3 Release","Filter & Env","Float","0.00"],
+    ["env4_attack","Env4 Attack","Filter & Env","Float","0.00"],["env4_decay","Env4 Decay","Filter & Env","Float","0.00"],
+    ["env4_sustain","Env4 Sustain","Filter & Env","Float","1.00"],["env4_release","Env4 Release","Filter & Env","Float","0.00"],
+
+    ["lfo1_type","LFO1 Shape","LFO & Arp","Choice","Triangle"],["lfo1_rate","LFO1 Rate","LFO & Arp","Float","0.60"],
+    ["lfo1_sync","LFO1 Sync","LFO & Arp","Choice","Off"],["lfo1_sync_type","LFO1 Type","LFO & Arp","Choice","Even"],
+    ["lfo2_type","LFO2 Shape","LFO & Arp","Choice","Triangle"],["lfo2_rate","LFO2 Rate","LFO & Arp","Float","0.50"],
+    ["lfo3_type","LFO3 Shape","LFO & Arp","Choice","Triangle"],["lfo3_rate","LFO3 Rate","LFO & Arp","Float","0.60"],
+    ["lfo4_type","LFO4 Shape","LFO & Arp","Choice","Triangle"],["lfo4_rate","LFO4 Rate","LFO & Arp","Float","0.50"],
+    ["arp_mode","Arp Mode","LFO & Arp","Choice","Off"],
+    ["arp_note_mode","Arp Pattern","LFO & Arp","Choice","Up"],["arp_oct_mode","Arp Oct Mode","LFO & Arp","Choice","Up"],
+    ["arp_octaves","Arp Octaves","LFO & Arp","Float","2"],["arp_rate","Arp Rate","LFO & Arp","Float","0.50"],
+    ["arp_gate","Arp Gate","LFO & Arp","Float","0.50"],["arp_sync","Arp Sync","LFO & Arp","Choice","Off"],
+    ["arp_sync_type","Arp Sync Type","LFO & Arp","Choice","Even"],["arp_rhythm","Arp Rhythm","LFO & Arp","Float","0.00"],
+    ["arp_sequence_length","Arp Seq Length","LFO & Arp","Float","0.00"],["arp_chord_polyphony","Arp Chord Poly","LFO & Arp","Float","0.00"],
+    ["arp_ratchet_amount","Arp Ratchet Amt","LFO & Arp","Float","0.00"],["arp_step_repeat","Arp Step Repeat","LFO & Arp","Choice","1x"],
+    ["arp_mpe_velocity","Arp MPE Velocity","LFO & Arp","Choice","Off"],["arp_randomizer_lock","Arp Rand Lock","LFO & Arp","Bool","Off"],
+    ["arp_note_prob","Arp Note Prob","LFO & Arp","Float","1.00"],["arp_bass_prob","Arp Bass Prob","LFO & Arp","Float","0.00"],
+    ["arp_swap_prob","Arp Swap Prob","LFO & Arp","Float","0.00"],["arp_glide_prob","Arp Glide Prob","LFO & Arp","Float","0.00"],
+    ["arp_reverse_prob","Arp Reverse Prob","LFO & Arp","Float","0.00"],["arp_chord_prob","Arp Chord Prob","LFO & Arp","Float","0.00"],
+    ["arp_ratchet_prob","Arp Ratchet Prob","LFO & Arp","Float","0.00"],["arp_spread_velocity","Arp Spread Vel","LFO & Arp","Float","0.00"],
+    ["arp_spread_gate","Arp Spread Gate","LFO & Arp","Float","0.00"],["arp_spread_octave","Arp Spread Oct","LFO & Arp","Float","0.00"],
+
+    ["modfx_type","ModFX Type","FX & Reverb","Choice","Off"],["modfx_rate","ModFX Rate","FX & Reverb","Float","0.50"],
+    ["modfx_depth","ModFX Depth","FX & Reverb","Float","0.50"],["modfx_feedback","ModFX Feedback","FX & Reverb","Float","0.50"],
+    ["modfx_offset","ModFX Offset","FX & Reverb","Float","0.50"],["delay_rate","Delay Rate","FX & Reverb","Float","0.50"],
+    ["delay_feedback","Delay Feedback","FX & Reverb","Float","0.00"],["delay_pingpong","Delay PingPong","FX & Reverb","Bool","On"],
+    ["delay_analog","Delay Analog","FX & Reverb","Bool","Off"],["delay_sync","Delay Sync","FX & Reverb","Choice","Off"],
+    ["delay_sync_type","Delay Sync Type","FX & Reverb","Choice","Even"],["reverb_model","Reverb Model","FX & Reverb","Choice","Mutable"],
+    ["reverb_amount","Reverb Send","FX & Reverb","Float","0.00"],["reverb_room","Reverb Room","FX & Reverb","Float","0.60"],
+    ["reverb_damp","Reverb Damp","FX & Reverb","Float","0.72"],["reverb_width","Reverb Width","FX & Reverb","Float","1.00"],
+    ["reverb_hpf","Reverb HPF","FX & Reverb","Float","0.00"],["reverb_lpf","Reverb LPF","FX & Reverb","Float","1.00"],
+    ["srr","Sample Rate Red","FX & Reverb","Float","0.00"],["bitcrush","Bitcrush","FX & Reverb","Float","0.00"],
+    ["bass","EQ Bass","FX & Reverb","Float","0.00"],["bass_freq","EQ Bass Freq","FX & Reverb","Float","0.45"],
+    ["treble","EQ Treble","FX & Reverb","Float","0.00"],["treble_freq","EQ Treble Freq","FX & Reverb","Float","0.55"],
+    ["stutter_rate","Stutter Rate","FX & Reverb","Float","0.50"],["stutter_trig","Stutter Hold","FX & Reverb","Bool","Off"],
+    ["stutter_quantized","Stutter Quantized","FX & Reverb","Bool","On"],["stutter_reverse","Stutter Reverse","FX & Reverb","Bool","Off"],
+    ["stutter_pingpong","Stutter PingPong","FX & Reverb","Bool","Off"],
+    ["comp_thresh","Comp Thresh","FX & Reverb","Float","0.00"],["comp_ratio","Comp Ratio","FX & Reverb","Float","0.50"],
+    ["comp_attack","Comp Attack","FX & Reverb","Float","0.10"],["comp_release","Comp Release","FX & Reverb","Float","0.20"],
+    ["comp_hpf","Comp HPF","FX & Reverb","Float","0.10"],["comp_blend","Comp Blend","FX & Reverb","Float","1.00"],
+    ["sidechain_duck","Sidechain Duck","FX & Reverb","Float","0.45"],["sidechain_shape","Sidechain Shape","FX & Reverb","Float","0.36"],
+    ["sidechain_sync","Sidechain Sync","FX & Reverb","Choice","1/4"],["sidechain_sync_type","Sidechain Sync Type","FX & Reverb","Choice","Even"]
+  ];
+
+  const MATRIX_DESTS = [
+    { id: "lpf_freq",  label: "LPF Freq" },
+    { id: "lpf_res",   label: "LPF Res" },
+    { id: "hpf_freq",  label: "HPF Freq" },
+    { id: "pitch",     label: "Pitch" },
+    { id: "osc1_pw",   label: "Osc1 PW" },
+    { id: "osc2_pw",   label: "Osc2 PW" },
+    { id: "volume",    label: "Volume" },
+    { id: "pan",       label: "Pan" }
+  ];
+
+  const state = {
+    synthMode: 0, // 0=SUB, 1=FM, 2=RING
+    activeEnv: 1,
+    activeLfo: 1,
+    selectedSource: null,
+    values: {
+      osc1_vol: 1.0, osc1_pw: 0.5, osc1_wave: 0.5, osc1_transpose: 0.5, osc1_cents: 0.5,
+      osc2_vol: 0.78, osc2_pw: 0.5, osc2_wave: 0.5, osc2_transpose: 0.37, osc2_cents: 0.5, noise_vol: 0.0,
+      mod1_vol: 0.25, mod1_fb: 0.1, car1_fb: 0.0, mod2_vol: 0.18, mod2_fb: 0.0, car2_fb: 0.0,
+      lpf_freq: 0.65, lpf_res: 0.25, lpf_morph: 0.1, hpf_freq: 0.14, hpf_res: 0.05, hpf_morph: 0.0,
+      wavefold: 0.18, clipping: 0.2, volume: 0.81, pan: 0.5, pitch: 0.5, portamento: 0.08,
+      env1_attack: 0.02, env1_decay: 0.85, env1_sustain: 1.0, env1_release: 0.12,
+      env2_attack: 0.14, env2_decay: 0.28, env2_sustain: 0.52, env2_release: 0.65,
+      env3_attack: 0.05, env3_decay: 0.35, env3_sustain: 0.4, env3_release: 0.25,
+      env4_attack: 0.35, env4_decay: 0.5, env4_sustain: 0.7, env4_release: 0.4,
+      lfo1_type: "Triangle", lfo1_rate: 0.6,
+      lfo2_type: "Triangle", lfo2_rate: 0.5,
+      lfo3_type: "Sine",     lfo3_rate: 0.45,
+      lfo4_type: "Saw",      lfo4_rate: 0.72
+    },
+    cables: [
+      { src: "ENV2", dest: "lpf_freq",  pol: "UNI", depth: 34, usable: true,  depthMod: "VEL" },
+      { src: "LFO1", dest: "lpf_freq",  pol: "BI",  depth: 16, usable: true,  depthMod: "" },
+      { src: "VEL",  dest: "volume",    pol: "UNI", depth: 28, usable: true,  depthMod: "" },
+      { src: "LFO2", dest: "osc1_pw",   pol: "BI",  depth: -22, usable: true, depthMod: "" },
+      { src: "AT",   dest: "noise_vol", pol: "UNI", depth: 18, usable: false, depthMod: "" }
+    ]
+  };
+
+  function srcObj(id) { return SOURCES.find(s => s.id === id) || SOURCES[0]; }
+
+  // 7-Segment Header Display
+  const SEG_MAP = {
+    "0":"abcdef","1":"bc","2":"abged","3":"abgcd","4":"fgbc","5":"afgcd","6":"afedcg","7":"abc","8":"abcdefg","9":"abcfgd",
+    "-":"g","A":"abcefg","B":"fedcg","C":"afed","D":"bcdeg","E":"afged","F":"aefg","G":"acdefg","H":"bcefg","I":"bc",
+    "L":"fed","M":"abcef","N":"abcef","O":"abcdef","P":"abefg","R":"eg","S":"afgcd","T":"fged","U":"bcdef","V":"fedcb",
+    "X":"bcefg","Y":"fgbcd","+":"bg"," ":"", ".":"dp"
+  };
+  window.flashSeg = function(str) {
+    const g = document.getElementById("hdrSegDigits");
+    g.innerHTML = "";
+    const tokens = [];
+    const clean = str.replace(/\//g, "");
+    for (let i = 0; i < clean.length; i++) {
+      if (clean[i] === "." && tokens.length > 0) tokens[tokens.length - 1].dp = true;
+      else tokens.push({ ch: clean[i].toUpperCase(), dp: false });
+    }
+    while (tokens.length < 4) tokens.unshift({ ch: " ", dp: false });
+    const isNum = /^[\s+\-0-9.]+$/.test(clean);
+    (isNum ? tokens.slice(-4) : tokens.slice(0, 4)).forEach((tok, i) => {
+      const ox = 12 + i * 29, oy = 7;
+      const on = SEG_MAP[tok.ch] || "";
+      const segs = {
+        a:`M ${ox+3} ${oy} L ${ox+19} ${oy} L ${ox+17} ${oy+3} L ${ox+5} ${oy+3} Z`,
+        b:`M ${ox+20} ${oy+1} L ${ox+20} ${oy+15} L ${ox+17} ${oy+13} L ${ox+17} ${oy+4} Z`,
+        c:`M ${ox+20} ${oy+17} L ${ox+20} ${oy+31} L ${ox+17} ${oy+29} L ${ox+17} ${oy+19} Z`,
+        d:`M ${ox+3} ${oy+32} L ${ox+19} ${oy+32} L ${ox+17} ${oy+29} L ${ox+5} ${oy+29} Z`,
+        e:`M ${ox+2} ${oy+17} L ${ox+5} ${oy+19} L ${ox+5} ${oy+29} L ${ox+2} ${oy+31} Z`,
+        f:`M ${ox+2} ${oy+1} L ${ox+5} ${oy+4} L ${ox+5} ${oy+13} L ${ox+2} ${oy+15} Z`,
+        g:`M ${ox+4} ${oy+16} L ${ox+6} ${oy+14} L ${ox+16} ${oy+14} L ${ox+18} ${oy+16} L ${ox+16} ${oy+18} L ${ox+6} ${oy+18} Z`
+      };
+      for (const k of Object.keys(segs)) {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", segs[k]);
+        p.setAttribute("fill", on.includes(k) ? "#FF3B30" : "#2A1212");
+        g.appendChild(p);
+      }
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", String(ox + 23)); dot.setAttribute("cy", String(oy + 30)); dot.setAttribute("r", "1.8");
+      dot.setAttribute("fill", tok.dp ? "#FF3B30" : "#2A1212");
+      g.appendChild(dot);
+    });
+  };
+  flashSeg("V004");
+
+  // Stereo Meter
+  (function buildMeter() {
+    const g = document.getElementById("synthStereoMeter");
+    for (let ch = 0; ch < 2; ch++) {
+      for (let i = 0; i < 8; i++) {
+        const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        r.setAttribute("x", String(5 + ch * 10));
+        r.setAttribute("y", String(4 + i * 5));
+        r.setAttribute("width", "7");
+        r.setAttribute("height", "3.6");
+        r.setAttribute("rx", "1");
+        const lit = i >= 2;
+        const col = i === 0 ? "#FF4554" : (i <= 2 ? "#FFB020" : "#3EE089");
+        r.setAttribute("fill", lit ? col : "#1A2029");
+        g.appendChild(r);
+      }
+    }
+  })();
+
+  // Knob Builder with Massive 1-3 Mod Slots + Colored Mod Arcs
+  function polar(cx, cy, r, deg) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+  function arcPath(cx, cy, r, a0, a1) {
+    if (Math.abs(a1 - a0) < 0.8) return "";
+    const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
+    return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${Math.abs(a1-a0)>180?1:0} ${a1>a0?1:0} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+
+  function knobHtml(id, label, val, cables, extraClass) {
+    const aStart = -135, aEnd = 135;
+    const aNow = aStart + val * 270;
+    const [px, py] = polar(23, 22, 11, aNow);
+    const modArcs = cables.slice(0, 3).map((c, idx) => {
+      const r = 17.5 + idx * 2.3;
+      const span = (c.depth / 50) * 110;
+      const aTo = Math.max(aStart, Math.min(aEnd, aNow + span));
+      return `<path d="${arcPath(23, 22, r, Math.min(aNow, aTo), Math.max(aNow, aTo))}" fill="none" stroke="${srcObj(c.src).color}" stroke-width="1.8" stroke-linecap="round"/>`;
+    }).join("");
+    const slots = cables.slice(0, 3).map((c, idx) => {
+      const col = srcObj(c.src).color;
+      return `<span class="k-slot" data-unpatch="${c.src}:${id}" style="color:${col};border-color:${col};" title="Right-click to remove">${idx+1}:${c.src}</span>`;
+    }).join("");
+    return `
+      <div class="knob-cell${extraClass ? ' ' + extraClass : ''}" data-param="${id}">
+        <svg width="44" height="42" viewBox="0 0 46 44" xmlns="http://www.w3.org/2000/svg">
+          <path d="${arcPath(23, 22, 15, aStart, aEnd)}" fill="none" stroke="#28303D" stroke-width="2.2" stroke-linecap="round"/>
+          ${modArcs}
+          <path d="${arcPath(23, 22, 15, aStart, aNow)}" fill="none" stroke="#38D9FF" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="23" cy="22" r="11.5" fill="#232933" stroke="rgba(228,234,243,0.22)" stroke-width="1"/>
+          <line x1="23" y1="22" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="#F2F6FC" stroke-width="1.9" stroke-linecap="round"/>
+        </svg>
+        <div style="font-size:8.5px;font-weight:700;color:#CBD5E4;letter-spacing:0.04em;text-align:center;">${label}</div>
+        <div class="knob-slots">${slots}</div>
+      </div>`;
+  }
+
+  const extraDefaults = {
+    arp_octaves: 0.25, arp_rate: 0.5, arp_gate: 0.5,
+    arp_rhythm: 0.0, arp_sequence_length: 0.0, arp_chord_polyphony: 0.0, arp_ratchet_amount: 0.0,
+    arp_note_prob: 1.0, arp_bass_prob: 0.0, arp_swap_prob: 0.0, arp_glide_prob: 0.0,
+    arp_reverse_prob: 0.0, arp_chord_prob: 0.0, arp_ratchet_prob: 0.0,
+    arp_spread_velocity: 0.0, arp_spread_gate: 0.0, arp_spread_octave: 0.0,
+    unison_num: 0.14, unison_detune: 0.16, unison_spread: 0.35,
+    modfx_rate: 0.5, modfx_depth: 0.5, modfx_feedback: 0.5, modfx_offset: 0.5,
+    srr: 0.0, bitcrush: 0.0, bass: 0.5, bass_freq: 0.45, treble: 0.5, treble_freq: 0.55,
+    delay_rate: 0.5, delay_feedback: 0.25, stutter_rate: 0.5,
+    reverb_amount: 0.25, reverb_room: 0.6, reverb_damp: 0.72, reverb_width: 1.0, reverb_hpf: 0.0, reverb_lpf: 1.0,
+    comp_thresh: 0.4, comp_ratio: 0.5, comp_attack: 0.1, comp_release: 0.2, comp_hpf: 0.1, comp_blend: 1.0,
+    sidechain_duck: 0.45, sidechain_shape: 0.36
+  };
+  state.arpPattern = [1, 2, 3, 4, 2, 3, 5, 4, 1, 3, 2, 5, 4, 6, 3, 2];
+  Object.assign(state.values, extraDefaults);
+
+  function renderKnobGroup(elId, specs) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = specs.map(([id, lbl, cls]) => {
+      const val = state.values[id] ?? 0.5;
+      const cables = state.cables.filter(c => c.dest === id);
+      return knobHtml(id, lbl, val, cables, cls || "");
+    }).join("");
+  }
+
+  function buildMountedEnvAndLfoPanes() {
+    const envHost = document.getElementById("envKnobsHost");
+    envHost.innerHTML = [1,2,3,4].map(n =>
+      `<div class="env-pane${n===state.activeEnv?' active':''}" id="envPane${n}"></div>`
+    ).join("");
+    const lfoHost = document.getElementById("lfoPanesHost");
+    lfoHost.innerHTML = [1,2,3,4].map(n => {
+      const syncHtml = n === 1 ? `
+        <select class="hw-sel" data-param="lfo1_sync" title="lfo1_sync">
+          <option selected>Off</option><option>Whole</option><option>1/2</option><option>1/4</option><option>1/8</option><option>1/16</option><option>1/32</option>
+        </select>
+        <select class="hw-sel" data-param="lfo1_sync_type" title="lfo1_sync_type">
+          <option selected>Even</option><option>Triplet</option><option>Dotted</option>
+        </select>` : `<span class="mod-sub">LOCAL VOICE LFO</span>`;
+      return `<div class="sub-pane${n===state.activeLfo?' active':''}" id="lfoPane${n}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+          <select class="hw-sel lfo-shape-sel" data-lfo-idx="${n}" data-param="lfo${n}_type" title="lfo${n}_type">
+            <option>Sine</option><option selected>Triangle</option><option>Square</option><option>Saw</option><option>S&amp;H</option><option>Random Walk</option><option>Warbler</option>
+          </select>
+          <div style="display:flex;gap:3px;align-items:center;">${syncHtml}</div>
+          <div id="lfoRateSlot${n}"></div>
+        </div>
+      </div>`;
+    }).join("");
+    [1,2,3,4].forEach(n => {
+      const sel = lfoHost.querySelector(`[data-lfo-idx="${n}"]`);
+      if (sel) {
+        sel.value = state.values[`lfo${n}_type`] || "Triangle";
+        sel.addEventListener("change", function() {
+          state.values[`lfo${n}_type`] = this.value;
+          drawScopes();
+        });
+      }
+    });
+  }
+  buildMountedEnvAndLfoPanes();
+
+  // DX7 6-Op Algorithm Routing (accurate to fm_core.cpp FmCore::algorithms[32])
+  const DX7_ALGS = {
+    1:  { ops: [[6,200,10,0,1],[5,162,10,0,0],[4,124,10,0,0],[3,86,10,1,0],[2,48,26,0,0],[1,12,26,1,0]], edges: [[6,5],[5,4],[4,3],[2,1]], fb: 6 },
+    5:  { ops: [[6,184,10,0,1],[5,184,34,1,0],[4,116,10,0,0],[3,116,34,1,0],[2,48,10,0,0],[1,48,34,1,0]], edges: [[6,5],[4,3],[2,1]], fb: 6 },
+    18: { ops: [[6,204,10,0,0],[5,168,10,0,0],[4,132,10,0,0],[3,96,10,0,1],[2,60,10,0,0],[1,116,34,1,0]], edges: [[6,5],[5,4],[4,1],[3,1],[2,1]], fb: 3 },
+    32: { ops: [[6,206,24,1,1],[5,168,24,1,0],[4,130,24,1,0],[3,92,24,1,0],[2,54,24,1,0],[1,16,24,1,0]], edges: [], fb: 6 }
+  };
+  const dx7State = {
+    1: { alg: 5, fb: 5, eng: "Auto", ops: [{op:1,ratio:"1.00",lvl:99,on:true},{op:2,ratio:"2.00",lvl:82,on:true},{op:3,ratio:"1.00",lvl:94,on:true},{op:4,ratio:"3.00",lvl:76,on:true},{op:5,ratio:"1.00",lvl:68,on:true},{op:6,ratio:"7.00",lvl:58,on:true}] },
+    2: { alg: 1, fb: 4, eng: "Auto", ops: [{op:1,ratio:"1.00",lvl:99,on:true},{op:2,ratio:"1.00",lvl:86,on:true},{op:3,ratio:"1.00",lvl:92,on:true},{op:4,ratio:"2.00",lvl:74,on:true},{op:5,ratio:"4.00",lvl:64,on:true},{op:6,ratio:"9.00",lvl:52,on:true}] }
+  };
+
+  function isOscDx7(oscNum) {
+    const sel = document.getElementById(`osc${oscNum}TypeSel`);
+    return sel && sel.value === "DX7";
+  }
+
+  function renderDx7Card(oscNum) {
+    const isDx7 = isOscDx7(oscNum);
+    const fmOverride = state.synthMode === 1;
+    const scopeWrap = document.getElementById(`osc${oscNum}ScopeWrap`);
+    const panel = document.getElementById(`osc${oscNum}Dx7Panel`);
+    const fmNote = document.getElementById(`osc${oscNum}Dx7FmNote`);
+    if (!scopeWrap || !panel || !fmNote) return;
+
+    const showDx7 = isDx7 && !fmOverride;
+    scopeWrap.style.display = showDx7 ? "none" : "block";
+    panel.classList.toggle("visible", showDx7);
+    fmNote.classList.toggle("visible", isDx7 && fmOverride);
+
+    if (!showDx7) return;
+    const st = dx7State[oscNum];
+    const alg = DX7_ALGS[st.alg] || DX7_ALGS[5];
+    const pos = {};
+    alg.ops.forEach(([id, x, y, car, fb]) => { pos[id] = { x, y, car, fb }; });
+
+    let svgHtml = "";
+    alg.edges.forEach(([a, b]) => {
+      const p1 = pos[a], p2 = pos[b];
+      svgHtml += `<line x1="${p1.x+14}" y1="${p1.y+8}" x2="${p2.x+14}" y2="${p2.y+8}" stroke="rgba(228,234,243,0.45)" stroke-width="1.3"/>`;
+    });
+    alg.ops.forEach(([id, x, y, car, fb]) => {
+      const opSt = st.ops[id - 1];
+      const stroke = !opSt.on ? "#3A4250" : (car ? "#38D9FF" : "#FFB020");
+      const fill = !opSt.on ? "#12161D" : (car ? "rgba(56,217,255,0.16)" : "rgba(255,176,32,0.14)");
+      if (fb) svgHtml += `<path d="M ${x+28} ${y+4} C ${x+38} ${y-2}, ${x+38} ${y+18}, ${x+28} ${y+12}" fill="none" stroke="#E84CFF" stroke-width="1.2"/>`;
+      svgHtml += `<rect x="${x}" y="${y}" width="28" height="16" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`;
+      svgHtml += `<text x="${x+14}" y="${y+11}" text-anchor="middle" fill="#E4EAF3" font-family="monospace" font-size="8" font-weight="700">OP${id}</text>`;
+    });
+    document.getElementById(`osc${oscNum}Dx7Svg`).innerHTML = svgHtml;
+    document.getElementById(`osc${oscNum}Dx7FbBtn`).textContent = `FB:${st.fb}`;
+    document.getElementById(`osc${oscNum}Dx7Ops`).innerHTML = st.ops.map((opSt, idx) => {
+      const isCar = pos[opSt.op].car;
+      return `<div class="dx7-op-tile ${isCar ? "carrier" : "modulator"} ${opSt.on ? "" : "off"}" data-dx7-osc="${oscNum}" data-op-idx="${idx}" title="Click to toggle OP${opSt.op}">
+        <div style="display:flex;justify-content:space-between;"><b style="color:${isCar ? "#38D9FF" : "#FFB020"};">OP${opSt.op}</b><span style="color:${opSt.on ? "#3EE089" : "#8E9BAE"};">${opSt.on ? "ON" : "OFF"}</span></div>
+        <div style="color:#8E9BAE;">${opSt.ratio} &bull; L${opSt.lvl}</div>
+      </div>`;
+    }).join("");
+  }
+
+  function renderAllInteractiveKnobs() {
+    const dx1 = isOscDx7(1) && state.synthMode !== 1;
+    const dx2 = isOscDx7(2) && state.synthMode !== 1;
+    renderKnobGroup("osc1Knobs", [
+      ["osc1_vol","VOL"],
+      ["osc1_pw", dx1 ? "AMP MOD" : "PW"],
+      ["osc1_wave", dx1 ? "N/A DX7" : "WAVE", dx1 ? "dimmed-ctrl" : ""],
+      ["osc1_transpose","SEMI"],
+      ["osc1_cents","CENTS"]
+    ]);
+    renderKnobGroup("fm1Knobs",  [["mod1_vol","MOD1"],["mod1_fb","M1 FB"],["car1_fb","C1 FB"]]);
+    renderKnobGroup("osc2Knobs", [
+      ["osc2_vol","VOL"],
+      ["osc2_pw", dx2 ? "AMP MOD" : "PW"],
+      ["osc2_wave", dx2 ? "N/A DX7" : "WAVE", dx2 ? "dimmed-ctrl" : ""],
+      ["osc2_transpose","SEMI"],
+      ["osc2_cents","CENTS"],
+      ["noise_vol","NOISE"]
+    ]);
+    renderKnobGroup("fm2Knobs",  [["mod2_vol","MOD2"],["mod2_fb","M2 FB"],["car2_fb","C2 FB"]]);
+    renderKnobGroup("filterKnobs", [["lpf_freq","LPF FRQ"],["lpf_res","LPF RES"],["lpf_morph","LPF MRP"],["hpf_freq","HPF FRQ"],["hpf_res","HPF RES"],["hpf_morph","HPF MRP"]]);
+    renderKnobGroup("voiceOutKnobs", [["volume","VOLUME"],["pan","PAN"],["pitch","PITCH"],["portamento","GLIDE"]]);
+    [1,2,3,4].forEach(n => {
+      renderKnobGroup(`envPane${n}`, [[`env${n}_attack`,"ATTACK"],[`env${n}_decay`,"DECAY"],[`env${n}_sustain`,"SUSTAIN"],[`env${n}_release`,"RELEASE"]]);
+      renderKnobGroup(`lfoRateSlot${n}`, [[`lfo${n}_rate`,"RATE"]]);
+    });
+    // Tab 3: FX (2x5 Hardware-Faithful Rack matching DelugeFX — 100% Parity)
+    renderKnobGroup("sfxDriveKnobs",   [["wavefold","WAVEFOLD"],["clipping","SATURATION"]]);
+    renderKnobGroup("sfxLofiKnobs",    [["srr","SAMPLE RATE"],["bitcrush","BITCRUSH"]]);
+    renderKnobGroup("sfxModKnobs",     [["modfx_rate","RATE"],["modfx_depth","DEPTH"],["modfx_feedback","FEEDBACK"],["modfx_offset","OFFSET"]]);
+    renderKnobGroup("sfxEqKnobs",      [["bass","BASS"],["bass_freq","BASS FREQ"],["treble","TREBLE"],["treble_freq","TREBLE FREQ"]]);
+    renderKnobGroup("sfxDelayKnobs",   [["delay_rate","RATE"],["delay_feedback","FEEDBACK"]]);
+    renderKnobGroup("sfxStutterKnobs", [["stutter_rate","RATE"]]);
+    renderKnobGroup("sfxReverbKnobs",  [["reverb_amount","SEND"],["reverb_room","ROOM"],["reverb_damp","DAMP"],["reverb_width","WIDTH"],["reverb_hpf","HPF"],["reverb_lpf","LPF"]]);
+    renderKnobGroup("sfxCompKnobs",    [["comp_thresh","THRESHOLD"],["comp_ratio","RATIO"],["comp_attack","ATTACK"],["comp_release","RELEASE"],["comp_hpf","COMP HPF"],["comp_blend","BLEND"]]);
+    renderKnobGroup("sfxScKnobs",      [["sidechain_duck","DUCK"],["sidechain_shape","SHAPE"]]);
+    // Tab 4: ARP (Full Community-Firmware Arpeggiator) & Tab 5: GLB
+    renderKnobGroup("arpCoreKnobs",    [["arp_rate","RATE"],["arp_gate","GATE"],["arp_octaves","OCTAVES"],["arp_rhythm","RHYTHM"],["arp_sequence_length","SEQ LEN"]]);
+    renderKnobGroup("arpRatchetKnobs", [["arp_chord_polyphony","CHORD POLY"],["arp_ratchet_amount","RATCHET AMT"]]);
+    renderKnobGroup("arpProbKnobs",    [["arp_note_prob","NOTE PROB"],["arp_bass_prob","BASS PROB"],["arp_swap_prob","SWAP PROB"],["arp_glide_prob","GLIDE PROB"],["arp_reverse_prob","REV PROB"],["arp_chord_prob","CHORD PROB"],["arp_ratchet_prob","RATCH PROB"]]);
+    renderKnobGroup("arpSpreadKnobs",  [["arp_spread_velocity","SPREAD VEL"],["arp_spread_gate","SPREAD GATE"],["arp_spread_octave","SPREAD OCT"]]);
+    renderKnobGroup("unisonKnobs", [["unison_num","VOICES"],["unison_detune","DETUNE"],["unison_spread","SPREAD"]]);
+
+    const lvl = document.getElementById("hdrLevelBadge");
+    if (lvl) lvl.textContent = `OUT ${Math.round((state.values.volume ?? 0.81) * 100)}%`;
+    const fxSum = document.getElementById("fxFilterLiveSummary");
+    if (fxSum) {
+      const rt = document.getElementById("filterRouteSel")?.value || "H->L";
+      const lm = document.getElementById("lpfModeSel")?.value || "24dB";
+      const hm = document.getElementById("hpfModeSel")?.value || "HP Lad";
+      fxSum.textContent = `${rt} • LPF ${lm} (${Math.round(state.values.lpf_freq*100)}%) • HPF ${hm} (${Math.round(state.values.hpf_freq*100)}%)`;
+    }
+    const dxStat = document.getElementById("glbDx7Status");
+    if (dxStat) {
+      const d1 = isOscDx7(1), d2 = isOscDx7(2);
+      dxStat.textContent = (d1 || d2)
+        ? `Active (${d1?"OSC1 ":""}${d2?"OSC2 ":""}• Alg #${dx7State[d1?1:2].alg} • Engine: ${dx7State[d1?1:2].eng})`
+        : "Inactive (Select DX7 in Osc 1/2 to inspect 6-Op graph)";
+    }
+
+    renderDx7Card(1);
+    renderDx7Card(2);
+    refreshModSourcePills();
+    drawArpAndUnison();
+    updateDropHighlights();
+  }
+
+  // Mod Source Pills (Inline in ENV header, LFO header, VOICE OUT expression strip, and FX Sidechain header)
+  function pillMarkup(s, count) {
+    return `<span style="color:${s.color}">&#10010;</span><span>${s.id}</span><span class="cnt">${count}</span>`;
+  }
+  function makeSourcePill(s) {
+    const cnt = state.cables.filter(c => c.src === s.id).length;
+    const d = document.createElement("div");
+    d.className = "src-pill" + (state.selectedSource === s.id ? " selected" : "");
+    d.style.borderColor = s.color;
+    d.draggable = true;
+    d.dataset.modSource = s.id;
+    d.innerHTML = pillMarkup(s, cnt);
+    d.addEventListener("click", () => selectSource(s.id));
+    d.addEventListener("dragstart", ev => {
+      state.selectedSource = s.id;
+      ev.dataTransfer.setData("text/plain", s.id);
+      updateDropHighlights();
+    });
+    return d;
+  }
+  function refreshModSourcePills() {
+    const envHost = document.getElementById("envHeaderPills");
+    envHost.innerHTML = "";
+    ["ENV1","ENV2","ENV3","ENV4"].forEach(id => envHost.appendChild(makeSourcePill(srcObj(id))));
+
+    const lfoHost = document.getElementById("lfoHeaderPills");
+    lfoHost.innerHTML = "";
+    ["LFO1","LFO2","LFO3","LFO4"].forEach(id => lfoHost.appendChild(makeSourcePill(srcObj(id))));
+
+    const exprHost = document.getElementById("exprSourcePills");
+    exprHost.innerHTML = "";
+    ["VEL","NOTE","AT","X","Y","RND","SC"].forEach(id => exprHost.appendChild(makeSourcePill(srcObj(id))));
+
+    const scHdr = document.getElementById("scHeaderPill");
+    if (scHdr) {
+      const scObj = srcObj("SC");
+      scHdr.className = "src-pill" + (state.selectedSource === "SC" ? " selected" : "");
+      scHdr.draggable = true;
+      scHdr.innerHTML = pillMarkup(scObj, state.cables.filter(c => c.src === "SC").length);
+    }
+  }
+
+  function selectSource(srcId) {
+    state.selectedSource = (state.selectedSource === srcId) ? null : srcId;
+    document.getElementById("activeSrcLabel").textContent = state.selectedSource || "NONE";
+    refreshModSourcePills();
+    updateDropHighlights();
+  }
+  const scHeaderPillEl = document.getElementById("scHeaderPill");
+  if (scHeaderPillEl) {
+    scHeaderPillEl.addEventListener("click", () => selectSource("SC"));
+    scHeaderPillEl.addEventListener("dragstart", ev => {
+      state.selectedSource = "SC";
+      ev.dataTransfer.setData("text/plain", "SC");
+      updateDropHighlights();
+    });
+  }
+
+  function canPatch(src, dest) {
+    if (dest === "volume" && src.startsWith("ENV")) return false; // Deluge rule: ENV->volume disallowed
+    return true;
+  }
+
+  function updateDropHighlights() {
+    document.querySelectorAll(".knob-cell").forEach(cell => {
+      cell.classList.remove("drop-ready", "drop-deny");
+      if (!state.selectedSource) return;
+      cell.classList.add(canPatch(state.selectedSource, cell.dataset.param) ? "drop-ready" : "drop-deny");
+    });
+  }
+
+  function patchCable(src, dest, deltaDepth) {
+    if (!canPatch(src, dest)) {
+      flashSeg("DENY");
+      return;
+    }
+    const existing = state.cables.find(c => c.src === src && c.dest === dest);
+    if (existing) {
+      existing.depth = Math.max(-50, Math.min(50, existing.depth + deltaDepth));
+      if (existing.depth === 0) state.cables = state.cables.filter(c => c !== existing);
+    } else if (state.cables.length < 32) {
+      state.cables.push({ src, dest, pol: "UNI", depth: deltaDepth || 24, usable: dest !== "noise_vol" || state.values.noise_vol > 0, depthMod: "" });
+    }
+    renderAllInteractiveKnobs();
+    renderMatrix();
+    flashSeg(src);
+  }
+
+  document.addEventListener("click", ev => {
+    const slot = ev.target.closest(".k-slot");
+    if (slot) {
+      ev.stopPropagation();
+      const [src, dest] = slot.dataset.unpatch.split(":");
+      state.cables = state.cables.filter(c => !(c.src === src && c.dest === dest));
+      renderAllInteractiveKnobs();
+      renderMatrix();
+      return;
+    }
+    const cell = ev.target.closest(".knob-cell");
+    if (cell) {
+      const p = cell.dataset.param;
+      if (state.selectedSource) {
+        patchCable(state.selectedSource, p, 24);
+      } else {
+        state.values[p] = ((state.values[p] ?? 0.5) + 0.15) % 1.05;
+        if (state.values[p] > 1) state.values[p] = 0.05;
+        renderAllInteractiveKnobs();
+        drawScopes();
+        flashSeg(Math.round(state.values[p] * 100).toString().padStart(4, "0"));
+      }
+    }
+  });
+  document.addEventListener("contextmenu", ev => {
+    const slot = ev.target.closest(".k-slot");
+    if (slot) {
+      ev.preventDefault();
+      const [src, dest] = slot.dataset.unpatch.split(":");
+      state.cables = state.cables.filter(c => !(c.src === src && c.dest === dest));
+      renderAllInteractiveKnobs();
+      renderMatrix();
+    }
+  });
+  document.addEventListener("dragover", ev => {
+    if (ev.target.closest(".knob-cell")) ev.preventDefault();
+  });
+  document.addEventListener("dragend", () => {
+    state.selectedSource = null;
+    document.getElementById("activeSrcLabel").textContent = "NONE";
+    refreshModSourcePills();
+    updateDropHighlights();
+  });
+  document.addEventListener("drop", ev => {
+    const cell = ev.target.closest(".knob-cell");
+    if (!cell) return;
+    ev.preventDefault();
+    const src = ev.dataTransfer.getData("text/plain") || state.selectedSource;
+    state.selectedSource = null;
+    document.getElementById("activeSrcLabel").textContent = "NONE";
+    if (src) patchCable(src, cell.dataset.param, 25);
+    else { refreshModSourcePills(); updateDropHighlights(); }
+  });
+
+  // Scopes (FM routing, RingMod badge, plus Arp & Unison scopes)
+  function drawOscScope(pathId, fillId, w, h, type) {
+    let d = "";
+    const N = 96;
+    const fmBoost = state.synthMode === 1 ? 1.7 : 0;
+    for (let i = 0; i <= N; i++) {
+      const p = ((i / N) * 2) % 1;
+      let y = 0;
+      if (type.includes("Sine")) y = Math.sin(p * Math.PI * 2);
+      else if (type.includes("Triangle")) y = 1 - 4 * Math.abs(p - 0.5);
+      else if (type.includes("Square")) y = p < 0.5 ? 0.85 : -0.85;
+      else y = 1 - 2 * p;
+      if (fmBoost > 0) y = Math.sin(p * Math.PI * 2 + fmBoost * Math.sin(p * Math.PI * 4));
+      if (state.synthMode === 2) y *= Math.cos(p * Math.PI * 6);
+      const sx = (i / N) * w, sy = h * 0.5 - y * (h * 0.36);
+      d += (i === 0 ? "M " : " L ") + sx.toFixed(1) + " " + sy.toFixed(1);
+    }
+    document.getElementById(pathId).setAttribute("d", d);
+    document.getElementById(fillId).setAttribute("d", d + ` L ${w} ${h} L 0 ${h} Z`);
+  }
+
+  function drawArpAndUnison() {
+    const arpSvg = document.getElementById("arpPatternSvg");
+    if (arpSvg) {
+      const oct = Math.max(1, Math.min(8, Math.round(1 + (state.values.arp_octaves ?? 0.25) * 7)));
+      const gate = state.values.arp_gate ?? 0.5;
+      const seqLen = Math.round((state.values.arp_sequence_length ?? 0) * 16);
+      const activeSteps = seqLen > 0 ? seqLen : 16;
+      const mode = document.getElementById("arpNoteModeSel")?.value || "Up";
+      const steps = 16;
+      let html = `<line x1="0" y1="132" x2="600" y2="132" stroke="rgba(228,234,243,0.14)"/>`;
+      for (let i = 0; i < steps; i++) {
+        const x = 16 + i * 35.8;
+        const idx = mode === "Down" ? (steps - 1 - i) : (mode === "Up/Down" ? (i < 8 ? i : 15 - i) : i);
+        const level = mode === "Pattern"
+          ? ((state.arpPattern[i] || 1) / 6)
+          : (((idx % (oct + 2)) + 1) / (oct + 2));
+        const h = Math.max(14, level * 96);
+        const y = 132 - h;
+        const w = Math.max(10, gate * 28);
+        const inSeq = i < activeSteps;
+        const active = i % 4 === 0 ? "#FFB020" : "#38D9FF";
+        const op = !inSeq ? 0.2 : (i === 0 ? 0.95 : 0.72);
+        html += `<g data-arp-step="${i}" style="cursor:pointer;">`;
+        html += `<rect x="${(x-2).toFixed(1)}" y="24" width="32" height="108" fill="transparent"/>`;
+        html += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2.5" fill="${active}" opacity="${op}"/>`;
+        html += `<text x="${(x+12).toFixed(1)}" y="147" text-anchor="middle" fill="${inSeq ? '#CBD5E4' : '#4E5866'}" font-family="monospace" font-size="9">${mode === "Pattern" ? state.arpPattern[i] : (i + 1)}</text>`;
+        html += `</g>`;
+      }
+      const seqTxt = seqLen > 0 ? `${seqLen} STEPS` : "FREE LEN";
+      html += `<text x="14" y="16" fill="#E8CE82" font-family="monospace" font-size="10">PATTERN: ${mode.toUpperCase()} &bull; ${oct} OCT &bull; ${seqTxt} &bull; GATE ${Math.round(gate*100)}%</text>`;
+      arpSvg.innerHTML = html;
+    }
+    const uniSvg = document.getElementById("unisonScopeSvg");
+    if (uniSvg) {
+      const n = Math.max(1, Math.min(8, Math.round(1 + (state.values.unison_num ?? 0.14) * 7)));
+      const det = state.values.unison_detune ?? 0.16;
+      const spr = state.values.unison_spread ?? 0.35;
+      let html = `<line x1="230" y1="14" x2="230" y2="124" stroke="rgba(228,234,243,0.16)" stroke-dasharray="3 3"/>`;
+      for (let v = 0; v < n; v++) {
+        const off = n === 1 ? 0 : ((v / (n - 1)) - 0.5) * 2;
+        const x = 230 + off * (34 + spr * 170);
+        const h = 86 - Math.abs(off) * det * 30;
+        const col = off < 0 ? "#38D9FF" : (off > 0 ? "#E84CFF" : "#3EE089");
+        html += `<line x1="${x.toFixed(1)}" y1="122" x2="${x.toFixed(1)}" y2="${(122-h).toFixed(1)}" stroke="${col}" stroke-width="4.5" stroke-linecap="round"/>`;
+      }
+      html += `<text x="14" y="20" fill="#E8CE82" font-family="monospace" font-size="10">UNISON STACK: ${n} VOICES &bull; DETUNE ${Math.round(det*50)} &bull; SPREAD ${Math.round(spr*50)}</text>`;
+      uniSvg.innerHTML = html;
+    }
+  }
+
+  function drawScopes() {
+    drawOscScope("osc1Path", "osc1Fill", 240, 60, document.getElementById("osc1TypeSel").value);
+    drawOscScope("osc2Path", "osc2Fill", 240, 60, document.getElementById("osc2TypeSel").value);
+    // Filter
+    const hpfX = 16 + state.values.hpf_freq * 276;
+    const lpfX = 16 + state.values.lpf_freq * 276;
+    const res = state.values.lpf_res;
+    let fd = "";
+    for (let i = 0; i <= 90; i++) {
+      const x = (i / 90) * 308;
+      const hp = x < hpfX ? -22 * Math.pow((hpfX - x) / Math.max(28, hpfX), 1.6) : 0;
+      const lp = x > lpfX ? -26 * Math.pow((x - lpfX) / Math.max(28, 308 - lpfX), 1.6) : 0;
+      const pk = res * 14 * Math.exp(-Math.pow((x - lpfX) / 16, 2));
+      const y = 40 - Math.max(-20, Math.min(14, hp + lp + pk)) * 1.8;
+      fd += (i === 0 ? "M " : " L ") + x.toFixed(1) + " " + y.toFixed(1);
+    }
+    document.getElementById("synthFltPath").setAttribute("d", fd);
+    document.getElementById("synthFltFill").setAttribute("d", fd + " L 308 96 L 0 96 Z");
+    document.getElementById("synthHpfNode").setAttribute("cx", hpfX.toFixed(1));
+    document.getElementById("synthLpfNode").setAttribute("cx", lpfX.toFixed(1));
+    document.getElementById("synthLpfNode").setAttribute("cy", (40 - res * 14 * 1.8).toFixed(1));
+
+    // Env
+    const e = state.activeEnv;
+    const a = state.values[`env${e}_attack`], d = state.values[`env${e}_decay`], s = state.values[`env${e}_sustain`], r = state.values[`env${e}_release`];
+    const x0 = 12, yb = 82, yt = 10, ax = x0 + a * 125, dx = ax + d * 125, sy = yb - s * (yb - yt), sx = Math.max(dx + 40, 340), rx = Math.min(508, sx + r * 130);
+    const ep = `M ${x0} ${yb} Q ${(x0+ax)/2} ${yt+10} ${ax.toFixed(1)} ${yt} Q ${(ax+dx)/2} ${sy} ${dx.toFixed(1)} ${sy.toFixed(1)} L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${(sx+rx)/2} ${yb-3} ${rx.toFixed(1)} ${yb}`;
+    document.getElementById("synthEnvPath").setAttribute("d", ep);
+    document.getElementById("synthEnvFill").setAttribute("d", ep + ` L ${x0} ${yb} Z`);
+    document.getElementById("envDotA").setAttribute("cx", ax.toFixed(1));
+    document.getElementById("envDotD").setAttribute("cx", dx.toFixed(1));
+    document.getElementById("envDotD").setAttribute("cy", sy.toFixed(1));
+    document.getElementById("envDotR").setAttribute("cx", rx.toFixed(1));
+
+    // LFO
+    const lt = state.values[`lfo${state.activeLfo}_type`] || "Triangle";
+    let ld = "";
+    for (let i = 0; i <= 80; i++) {
+      const p = ((i / 80) * 2) % 1;
+      let y = Math.sin(p * Math.PI * 2);
+      if (lt === "Triangle") y = 1 - 4 * Math.abs(p - 0.5);
+      else if (lt === "Square") y = p < 0.5 ? 0.85 : -0.85;
+      else if (lt === "Saw") y = 1 - 2 * p;
+      else if (lt === "S&H") y = [0.7,-0.4,0.85,-0.6,0.2,-0.8,0.5,-0.2][Math.min(7, Math.floor((i/80)*8))];
+      else if (lt === "Random Walk") y = [0.1,0.3,0.15,0.55,0.4,0.05,-0.35,-0.1][Math.min(7, Math.floor((i/80)*8))];
+      else if (lt === "Warbler") y = 0.65 * Math.sin(p * Math.PI * 2) + 0.35 * Math.sin(p * Math.PI * 6);
+      ld += (i === 0 ? "M " : " L ") + ((i/80)*520).toFixed(1) + " " + (46 - y * 32).toFixed(1);
+    }
+    document.getElementById("synthLfoPath").setAttribute("d", ld);
+    document.getElementById("synthLfoFill").setAttribute("d", ld + " L 520 92 L 0 92 Z");
+  }
+
+  // Matrix Table + 16x8 Pad Grid
+  function renderMatrix() {
+    document.getElementById("hdrCableBadge").textContent = `${state.cables.length} / 32 MOD`;
+    document.getElementById("cableCounter").textContent = `${state.cables.length} / 32 CABLES`;
+    const gcr = document.getElementById("glbCableReadout");
+    if (gcr) gcr.textContent = `${state.cables.length} / 32 active (<patchCables>)`;
+    const tb = document.getElementById("cableTableBody");
+    tb.innerHTML = "";
+    state.cables.forEach((c, idx) => {
+      const tr = document.createElement("tr");
+      if (!c.usable) tr.className = "unusable";
+      const s = srcObj(c.src);
+      tr.innerHTML = `
+        <td><span class="src-pill" style="border-color:${s.color};padding:1px 5px;font-size:9.5px;"><span style="color:${s.color}">&#10010;</span>${c.src}</span></td>
+        <td class="mono">${c.dest}${c.usable ? "" : " <span style='color:#FFB020;font-size:9px;' title='Inactive while destination at minimum'>(EDITABLE)</span>"}</td>
+        <td><button class="hw-btn" data-pol="${idx}">${c.pol}</button></td>
+        <td><input type="range" min="-50" max="50" value="${c.depth}" data-depth="${idx}" style="width:92px;vertical-align:middle;"> <span class="mono">${c.depth > 0 ? "+" : ""}${c.depth}</span></td>
+        <td class="mono" style="color:var(--text-muted);">${c.depthMod || "—"}</td>
+        <td><button class="hw-btn" data-del="${idx}" style="color:#FF8E97;">&times;</button></td>`;
+      tb.appendChild(tr);
+    });
+
+    // 16x8 Grid (15 sources + 1 clear col x 8 destinations)
+    const grid = document.getElementById("matrixPadGrid");
+    grid.innerHTML = `<div></div>` + SOURCES.map(s => `<div class="pad-col-hdr" style="color:${s.color}">${s.id}</div>`).join("") + `<div class="pad-col-hdr" style="color:#FF8E97">CLR</div>`;
+    MATRIX_DESTS.forEach(dst => {
+      const lbl = document.createElement("div");
+      lbl.className = "pad-row-hdr";
+      lbl.textContent = dst.label;
+      grid.appendChild(lbl);
+      SOURCES.forEach(s => {
+        const c = state.cables.find(x => x.src === s.id && x.dest === dst.id);
+        const cell = document.createElement("button");
+        cell.className = "rgb-cell" + (c ? (c.depth >= 0 ? " pos" : " neg") : "");
+        cell.textContent = c ? (c.depth > 0 ? `+${c.depth}` : `${c.depth}`) : "";
+        cell.title = `${s.id} -> ${dst.label}`;
+        cell.addEventListener("click", ev => {
+          if (c && ev.shiftKey) { c.depth = -c.depth; }
+          else if (c) { state.cables = state.cables.filter(x => x !== c); }
+          else { patchCable(s.id, dst.id, 25); return; }
+          renderAllInteractiveKnobs();
+          renderMatrix();
+        });
+        grid.appendChild(cell);
+      });
+      const clr = document.createElement("button");
+      clr.className = "rgb-cell clr";
+      clr.textContent = "×";
+      clr.title = `Clear all cables targeting ${dst.label}`;
+      clr.addEventListener("click", () => {
+        state.cables = state.cables.filter(x => x.dest !== dst.id);
+        renderAllInteractiveKnobs();
+        renderMatrix();
+      });
+      grid.appendChild(clr);
+    });
+  }
+
+  document.getElementById("cableTableBody").addEventListener("click", ev => {
+    const del = ev.target.closest("[data-del]");
+    if (del) {
+      state.cables.splice(Number(del.dataset.del), 1);
+      renderAllInteractiveKnobs(); renderMatrix(); return;
+    }
+    const pol = ev.target.closest("[data-pol]");
+    if (pol) {
+      const c = state.cables[Number(pol.dataset.pol)];
+      c.pol = c.pol === "UNI" ? "BI" : "UNI";
+      renderMatrix();
+    }
+  });
+  document.getElementById("cableTableBody").addEventListener("input", ev => {
+    const r = ev.target.closest("[data-depth]");
+    if (!r) return;
+    const val = Number(r.value);
+    const idx = Number(r.dataset.depth);
+    state.cables[idx].depth = val;
+    const span = r.nextElementSibling;
+    if (span) span.textContent = (val > 0 ? "+" : "") + val;
+    renderAllInteractiveKnobs();
+  });
+  document.getElementById("cableTableBody").addEventListener("change", ev => {
+    if (ev.target.closest("[data-depth]")) renderMatrix();
+  });
+
+  // Populate Matrix Add selectors
+  document.getElementById("addCableSrc").innerHTML = SOURCES.map(s => `<option value="${s.id}">${s.id} (${s.engine})</option>`).join("");
+  document.getElementById("addCableDst").innerHTML = MATRIX_DESTS.map(d => `<option value="${d.id}">${d.label} (${d.id})</option>`).join("");
+  document.getElementById("addCableBtn").addEventListener("click", () => {
+    patchCable(document.getElementById("addCableSrc").value, document.getElementById("addCableDst").value, 25);
+  });
+
+  // Toolbar & Tab Controls
+  document.getElementById("synthTabs").addEventListener("click", ev => {
+    const btn = ev.target.closest(".tab-btn");
+    if (!btn) return;
+    document.querySelectorAll("#synthTabs .tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  });
+
+  document.getElementById("jumpToFilterBtn").addEventListener("click", () => {
+    document.querySelector('#synthTabs [data-tab="SYNTH"]').click();
+  });
+
+  const MODE_META = [
+    { key: "SUBTRACTIVE", seg: "SUB ", desc: "Osc 1 & Osc 2 (Sine..Sample & 6-Op DX7) -> Dual Filter -> Voice Out -> FX Rack (Drive & Fold in Stage 2)" },
+    { key: "FM",          seg: "FM  ", desc: "Modulator 1 & 2 -> Carrier 1 & 2 (mod1_vol/fb, mod2_vol/fb, car1/2_fb, M2->M1 routing)" },
+    { key: "RINGMOD",     seg: "RING", desc: "Osc 1 x Osc 2 Ring-Modulation multiplier -> Dual Filter -> Voice Out -> FX Rack" }
+  ];
+  function applySynthMode(idx) {
+    state.synthMode = idx;
+    const m = MODE_META[idx];
+    document.getElementById("hdrSynthModeSel").value = String(idx);
+    document.getElementById("glbSynthModeSel").value = String(idx);
+    document.getElementById("modeBannerTitle").textContent = m.key + " MODE";
+    document.getElementById("modeBannerDesc").textContent = m.desc;
+    document.getElementById("fmStrip1").classList.toggle("visible", idx === 1);
+    document.getElementById("fmStrip2").classList.toggle("visible", idx === 1);
+    document.getElementById("osc1Title").textContent = idx === 1 ? "CARRIER 1 / FM1" : "OSC 1";
+    document.getElementById("osc2Title").textContent = idx === 1 ? "CARRIER 2 / FM2" : (idx === 2 ? "OSC 2 (RING x)" : "OSC 2 & MIX");
+    renderAllInteractiveKnobs();
+    drawScopes();
+    flashSeg(m.seg);
+  }
+  document.getElementById("hdrSynthModeSel").addEventListener("change", ev => applySynthMode(Number(ev.target.value)));
+  document.getElementById("glbSynthModeSel").addEventListener("change", ev => applySynthMode(Number(ev.target.value)));
+
+  document.getElementById("showcaseDx7Btn").addEventListener("click", function() {
+    document.querySelector('#synthTabs [data-tab="SYNTH"]').click();
+    applySynthMode(0);
+    document.getElementById("osc1TypeSel").value = "DX7";
+    renderAllInteractiveKnobs();
+    drawScopes();
+    flashSeg("DX7 ");
+  });
+
+  // DX7 Interactive Controls (Alg #1-32, OP1-OP6 On/Off, Feedback 0-7, Engine Mode)
+  [1, 2].forEach(n => {
+    document.getElementById(`osc${n}Dx7AlgSel`).addEventListener("change", ev => {
+      dx7State[n].alg = Number(ev.target.value);
+      renderDx7Card(n);
+      flashSeg("ALG" + dx7State[n].alg);
+    });
+    document.getElementById(`osc${n}Dx7FbBtn`).addEventListener("click", () => {
+      dx7State[n].fb = (dx7State[n].fb + 1) % 8;
+      renderDx7Card(n);
+      flashSeg("FB " + dx7State[n].fb);
+    });
+    document.getElementById(`osc${n}Dx7EngSel`).addEventListener("change", ev => {
+      dx7State[1].eng = ev.target.value;
+      dx7State[2].eng = ev.target.value;
+      document.getElementById("osc1Dx7EngSel").value = ev.target.value;
+      document.getElementById("osc2Dx7EngSel").value = ev.target.value;
+      document.getElementById("glbDx7EngSel").value = ev.target.value;
+      renderAllInteractiveKnobs();
+    });
+    document.getElementById(`osc${n}Dx7Ops`).addEventListener("click", ev => {
+      const tile = ev.target.closest("[data-op-idx]");
+      if (!tile) return;
+      const idx = Number(tile.dataset.opIdx);
+      dx7State[n].ops[idx].on = !dx7State[n].ops[idx].on;
+      renderDx7Card(n);
+    });
+  });
+  document.getElementById("glbDx7EngSel").addEventListener("change", ev => {
+    dx7State[1].eng = ev.target.value;
+    dx7State[2].eng = ev.target.value;
+    document.getElementById("osc1Dx7EngSel").value = ev.target.value;
+    document.getElementById("osc2Dx7EngSel").value = ev.target.value;
+    renderAllInteractiveKnobs();
+  });
+
+  document.getElementById("toggleWarnBtn").addEventListener("click", function() {
+    const vis = document.getElementById("warnBanner").classList.toggle("visible");
+    this.classList.toggle("warn-on", vis);
+    this.textContent = "Sample Warning: " + (vis ? "ON" : "OFF");
+  });
+  document.getElementById("dismissWarnBtn").addEventListener("click", () => {
+    document.getElementById("warnBanner").classList.remove("visible");
+    const b = document.getElementById("toggleWarnBtn");
+    b.classList.remove("warn-on");
+    b.textContent = "Sample Warning: OFF";
+  });
+
+  document.getElementById("envSubTabs").addEventListener("click", ev => {
+    const b = ev.target.closest("[data-env]");
+    if (!b) return;
+    state.activeEnv = Number(b.dataset.env);
+    document.querySelectorAll("#envSubTabs .sub-tab").forEach(x => x.classList.remove("active-env"));
+    b.classList.add("active-env");
+    document.querySelectorAll(".env-pane").forEach(p => p.classList.remove("active"));
+    document.getElementById("envPane" + state.activeEnv).classList.add("active");
+    refreshModSourcePills();
+    drawScopes();
+  });
+  document.getElementById("lfoSubTabs").addEventListener("click", ev => {
+    const b = ev.target.closest("[data-lfo]");
+    if (!b) return;
+    state.activeLfo = Number(b.dataset.lfo);
+    document.querySelectorAll("#lfoSubTabs .sub-tab").forEach(x => x.classList.remove("active-lfo"));
+    b.classList.add("active-lfo");
+    document.querySelectorAll("#lfoPanesHost .sub-pane").forEach(p => p.classList.remove("active"));
+    document.getElementById("lfoPane" + state.activeLfo).classList.add("active");
+    refreshModSourcePills();
+    drawScopes();
+  });
+
+  document.getElementById("arpNoteModeSel").addEventListener("change", drawArpAndUnison);
+  document.getElementById("arpPatternSvg").addEventListener("click", ev => {
+    const stepEl = ev.target.closest("[data-arp-step]");
+    if (!stepEl) return;
+    const stepIdx = Number(stepEl.dataset.arpStep);
+    const modeSel = document.getElementById("arpNoteModeSel");
+    if (modeSel && modeSel.value !== "Pattern") modeSel.value = "Pattern";
+    state.arpPattern[stepIdx] = (state.arpPattern[stepIdx] % 6) + 1;
+    drawArpAndUnison();
+    flashSeg("S" + String(stepIdx + 1).padStart(2, "0") + state.arpPattern[stepIdx]);
+  });
+  document.getElementById("arpRandLockBtn").addEventListener("click", function() {
+    const on = this.classList.toggle("amber-on");
+    flashSeg(on ? "LOCK" : "FREE");
+  });
+  document.querySelectorAll("#synthFxRack .stage-led").forEach(led => {
+    led.addEventListener("click", () => {
+      const off = led.classList.toggle("off");
+      led.closest(".mod-box").classList.toggle("stage-bypassed", off);
+    });
+  });
+  document.querySelectorAll("#tab-FX .pad-mini, #tab-GLB .pad-mini").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.id === "synthStutterBtn") btn.classList.toggle("amber-on");
+      else if (btn.id === "mpeBtn") btn.classList.toggle("mint-on");
+      else btn.classList.toggle("on");
+    });
+  });
+  ["osc1TypeSel","osc2TypeSel","lpfModeSel","hpfModeSel","filterRouteSel"].forEach(id => {
+    document.getElementById(id).addEventListener("change", () => {
+      renderAllInteractiveKnobs();
+      drawScopes();
+    });
+  });
+  ["oscSyncBtn","mod2ToMod1Btn"].forEach(id => document.getElementById(id).addEventListener("click", function() { this.classList.toggle("on"); }));
+
+  renderAllInteractiveKnobs();
+  renderMatrix();
+  applySynthMode(0);
+})();
+</script>
+</body>
+</html>

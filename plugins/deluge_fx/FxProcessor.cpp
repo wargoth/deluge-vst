@@ -147,6 +147,9 @@ void FxProcessor::initializeNeutralFxState() {
 	runtime_ = FxParamBridge::FxRuntimeSettings{};
 	paramBridge_.snapshotFromEngine(*fx_, paramManager_, *ctx_, runtime_);
 	paramBridge_.syncSnapshotToApvtsOnMessageThread(apvts_);
+	stageActiveMask_.store(0u, std::memory_order_relaxed);
+	sidechainDuckGain_.store(1.0f, std::memory_order_relaxed);
+	compGrDb_.store(0.0f, std::memory_order_relaxed);
 	cachedFxXml_ = serializeFxDoc(*fx_, paramManager_, *ctx_, *song_, runtime_);
 }
 
@@ -254,7 +257,8 @@ void FxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
 		                   std::span<const BlockResampler::TimedMidiEvent>(midiScratch_.data(), midiScratch_.size()),
 		                   &FxProcessor::internalChunkCallback, this);
 
-		compGrDb_.store(static_cast<float>(fx_->compressor.gainReduction) * 0.25f, std::memory_order_relaxed);
+		compGrDb_.store(runtime_.masterBypass ? 0.0f : static_cast<float>(fx_->compressor.gainReduction) * 0.25f,
+		                std::memory_order_relaxed);
 		updateTailLengthEstimate();
 
 		currentSong = prevSong;
@@ -300,6 +304,9 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 
 	if (runtime_.masterBypass) {
 		std::copy_n(dryCopy.begin(), n, outAudio.begin());
+		stageActiveMask_.store(0u, std::memory_order_relaxed);
+		sidechainDuckGain_.store(1.0f, std::memory_order_relaxed);
+		compGrDb_.store(0.0f, std::memory_order_relaxed);
 		if (ctx_->transport.isPlaying) {
 			chunkPpqAccumulator_ +=
 			    (static_cast<double>(n) / BlockResampler::kInternalSampleRate) * (ctx_->transport.bpm / 60.0);
@@ -326,9 +333,12 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 	const q31_t lpfMorphRaw = unpatched->getValue(params::UNPATCHED_LPF_MORPH);
 	const q31_t hpfFreqRaw = unpatched->getValue(params::UNPATCHED_HPF_FREQ);
 	const q31_t hpfMorphRaw = unpatched->getValue(params::UNPATCHED_HPF_MORPH);
-	const bool filtersEngaged =
-	    (fx_->lpfMode == FilterMode::TRANSISTOR_24DB_DRIVE || lpfFreqRaw < 2147483602 || lpfMorphRaw > NEGATIVE_ONE_Q31
-	     || hpfFreqRaw > NEGATIVE_ONE_Q31 || hpfMorphRaw > NEGATIVE_ONE_Q31);
+	const bool lpfEngaged =
+	    (fx_->lpfMode != FilterMode::OFF)
+	    && (fx_->lpfMode == FilterMode::TRANSISTOR_24DB_DRIVE || lpfFreqRaw < 2147483602 || lpfMorphRaw > NEGATIVE_ONE_Q31);
+	const bool hpfEngaged =
+	    (fx_->hpfMode != FilterMode::OFF) && (hpfFreqRaw > NEGATIVE_ONE_Q31 || hpfMorphRaw > NEGATIVE_ONE_Q31);
+	const bool filtersEngaged = lpfEngaged || hpfEngaged;
 
 	const q31_t volumeParam = unpatched->getValue(params::UNPATCHED_VOLUME);
 	const q31_t panParam = unpatched->getValue(params::UNPATCHED_PAN);
@@ -347,6 +357,19 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 	const bool clipActive = (fx_->clippingAmount > 0);
 	const bool compActive = (!runtime_.compBypass && compThreshRaw > 0);
 	const bool sidechainDuckActive = (runtime_.sidechainDuckAmount > 0.0005f);
+
+	const uint16_t stageMask = static_cast<uint16_t>(
+	    (filtersEngaged ? (1u << 0) : 0u)
+	    | ((foldActive || clipActive) ? (1u << 1) : 0u)
+	    | (srrOrBitcrushActive ? (1u << 2) : 0u)
+	    | (modFxActive ? (1u << 3) : 0u)
+	    | (eqActive ? (1u << 4) : 0u)
+	    | (delayActive ? (1u << 5) : 0u)
+	    | (stutterActive ? (1u << 6) : 0u)
+	    | (reverbActive ? (1u << 7) : 0u)
+	    | (compActive ? (1u << 8) : 0u)
+	    | (sidechainDuckActive ? (1u << 9) : 0u));
+	stageActiveMask_.store(stageMask, std::memory_order_relaxed);
 
 	// 2. Stage 1: Filters
 	int32_t postFXVolume = (1 << 27);
@@ -535,12 +558,16 @@ void FxProcessor::processInternalChunk(std::span<const StereoSample> inAudio, st
 		const double scDepth = std::clamp(static_cast<double>(runtime_.sidechainDuckAmount), 0.0, 1.0);
 		const double duckFrac = std::clamp(-static_cast<double>(scVal) / 2147483648.0, 0.0, 1.0) * scDepth;
 		const double duckGain = std::clamp(1.0 - duckFrac, 0.0, 1.0);
+		sidechainDuckGain_.store(static_cast<float>(duckGain), std::memory_order_relaxed);
 		if (duckGain < 0.9999) {
 			for (StereoSample& s : wetSpan) {
 				s.l = static_cast<int32_t>(std::llround(static_cast<double>(s.l) * duckGain));
 				s.r = static_cast<int32_t>(std::llround(static_cast<double>(s.r) * duckGain));
 			}
 		}
+	}
+	else {
+		sidechainDuckGain_.store(1.0f, std::memory_order_relaxed);
 	}
 
 	// 10. Stage 10: Output Trim + bus headroom recovery + Dry/Wet Mix
@@ -714,6 +741,9 @@ void FxProcessor::applySnapshotToLiveEngine(ParsedFxPresetState& snap) {
 	ctx_->reverb.setLPF(snap.reverbLpf);
 
 	paramBridge_.snapshotFromEngine(*fx_, paramManager_, *ctx_, runtime_);
+	stageActiveMask_.store(0u, std::memory_order_relaxed);
+	sidechainDuckGain_.store(1.0f, std::memory_order_relaxed);
+	compGrDb_.store(0.0f, std::memory_order_relaxed);
 }
 
 void FxProcessor::applyPendingPresetOnAudioThread() {

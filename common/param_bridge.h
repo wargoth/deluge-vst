@@ -79,12 +79,32 @@ public:
 	void applyDirtyParamsToEngine(VstSound& sound, ParamManagerForTimeline& pm, EngineContext& ctx, Song& song,
 	                              bool& mpeEnabledOut, float& outputTrimDbOut, bool& arpBypassOut,
 	                              bool& stutterTriggerOut);
+	void applyDirtyParamsToEngine(VstSound& sound, ParamManagerForTimeline& pm, EngineContext& ctx, Song& song,
+	                              bool& mpeEnabledOut, float& outputTrimDbOut, bool& arpBypassOut,
+	                              bool& stutterTriggerOut, bool& patchingInvalidatedOut);
 
 	/// Snapshots current `sound` / `pm` / `ctx` state for deferred message-thread host sync
 	/// (called on audio thread or offline when applying a preset). Records `presetGen_` so
 	/// `applyDirtyParamsToEngine` suppresses stale APVTS values until `syncSnapshotToApvtsOnMessageThread` completes.
 	void snapshotFromEngine(const VstSound& sound, ParamManagerForTimeline& pm, const EngineContext& ctx,
 	                        bool mpeEnabled, float outputTrimDb, bool arpBypass, bool stutterTrigger) noexcept;
+
+	/// Returns the primary Deluge patched param ID (`params::Local` / `params::Global`) mapped to `apvtsId`,
+	/// or `-1` if `apvtsId` is not a patched engine parameter.
+	[[nodiscard]] static int32_t patchedEngineParamIdForApvtsId(std::string_view apvtsId) noexcept;
+
+	/// Returns the APVTS parameter ID for a Deluge patched param ID (resolves volume-inspecific IDs
+	/// `GLOBAL_VOLUME_POST_FX`, `LOCAL_VOLUME`, `GLOBAL_VOLUME_POST_REVERB_SEND` to `"volume"`), or empty view.
+	[[nodiscard]] static std::string_view apvtsIdForPatchedEngineParamId(int32_t engineParamId) noexcept;
+
+	/// Resolves volume-inspecific destination routing matching `Sound::ensureKnobReferencesCorrectVolume()`:
+	/// for `"volume"` (`GLOBAL_VOLUME_POST_FX`), `PatchSource::SIDECHAIN` routes to `GLOBAL_VOLUME_POST_REVERB_SEND`,
+	/// while other sources route to `LOCAL_VOLUME`.
+	[[nodiscard]] static int32_t resolveModDestParamId(std::string_view apvtsId, PatchSource source) noexcept;
+	[[nodiscard]] static int32_t resolveVolumeModDestination(PatchSource source) noexcept;
+	[[nodiscard]] static bool isVolumeModDestination(int32_t engineParamId) noexcept;
+	[[nodiscard]] static std::string_view patchSourceShortName(PatchSource source) noexcept;
+	[[nodiscard]] static std::string_view patchDestinationDisplayName(int32_t engineParamId) noexcept;
 
 	/// Message-thread sync: pushes `pendingPresetValue` to APVTS under an `isSyncingFromPreset_` guard.
 	void syncSnapshotToApvtsOnMessageThread(juce::AudioProcessorValueTreeState& apvts);

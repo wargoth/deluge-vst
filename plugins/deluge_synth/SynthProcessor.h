@@ -2,6 +2,7 @@
 
 #include "common/block_resampler.h"
 #include "common/param_bridge.h"
+#include "common/patch_cable_bridge.h"
 #include "common/transport_sync.h"
 #include "host_shim/embedded_audio_bank.h"
 #include "host_shim/engine_context.h"
@@ -46,8 +47,20 @@ struct ParsedPatchState {
 	float reverbWidth{1.0f};
 	float reverbHpf{0.0f};
 	float reverbLpf{1.0f};
+	uint32_t notePatternSeq{0};
+	uint64_t patchCableGen{0};
+	std::array<uint32_t, kNumSources> dx7Seq{};
 
 	ParsedPatchState* nextRetired{nullptr};
+};
+
+struct Dx7TelemetryState {
+	bool osc1IsDx7{false};
+	bool osc2IsDx7{false};
+	uint8_t engineMode{0};    // 0: Auto, 1: Modern, 2: MkI
+	uint8_t algorithm{1};     // 1..32
+	uint8_t feedback{0};      // 0..7
+	uint8_t opMask{0x3Fu};    // 6-bit OP1..OP6 enable mask
 };
 
 class SynthProcessor final : public juce::AudioProcessor, private juce::AsyncUpdater, private juce::Timer {
@@ -89,6 +102,15 @@ public:
 
 	juce::AudioProcessorValueTreeState& getApvts() noexcept { return apvts_; }
 	SynthParamBridge& getParamBridge() noexcept { return paramBridge_; }
+	PatchCableBridge& getPatchCableBridge() noexcept { return patchCableBridge_; }
+	const PatchCableBridge& getPatchCableBridge() const noexcept { return patchCableBridge_; }
+
+	/// Thread-safe modulation matrix mutation helpers (safe both when prepared and offline).
+	bool pushModCommand(PatchSource from, uint32_t destDescriptor, int32_t amountQ31,
+	                    Polarity polarity = Polarity::BIPOLAR, bool setPolarity = false);
+	bool deleteModCable(PatchSource from, uint32_t destDescriptor);
+	bool clearModForDestination(uint32_t destDescriptor);
+	[[nodiscard]] bool canSourcePatchToParam(PatchSource source, uint32_t destDescriptor) const;
 
 	[[nodiscard]] int getActiveVoiceCount() const noexcept {
 		return activeVoiceCount_.load(std::memory_order_relaxed);
@@ -98,6 +120,20 @@ public:
 	[[nodiscard]] SynthMode getCurrentSynthMode() const noexcept {
 		return static_cast<SynthMode>(currentSynthMode_.load(std::memory_order_relaxed));
 	}
+	[[nodiscard]] float getLfoPhase(int lfoIndex) const noexcept {
+		return (lfoIndex >= 0 && lfoIndex < 4) ? lfoPhase_[static_cast<std::size_t>(lfoIndex)].load(std::memory_order_relaxed) : 0.0f;
+	}
+	[[nodiscard]] float getEnvLevel(int envIndex) const noexcept {
+		return (envIndex >= 0 && envIndex < 4) ? envLevel_[static_cast<std::size_t>(envIndex)].load(std::memory_order_relaxed) : 0.0f;
+	}
+	[[nodiscard]] float getCompressorGrDb() const noexcept { return compGrDb_.load(std::memory_order_relaxed); }
+	[[nodiscard]] float getSidechainDuckGain() const noexcept { return sidechainDuckGain_.load(std::memory_order_relaxed); }
+	[[nodiscard]] uint16_t getStageActiveMask() const noexcept { return stageActiveMask_.load(std::memory_order_relaxed); }
+	[[nodiscard]] int getArpStepIndex() const noexcept { return arpStepIndex_.load(std::memory_order_relaxed); }
+	[[nodiscard]] Dx7TelemetryState getDx7Telemetry(int sourceIndex = 0) const noexcept;
+	void setDx7EngineMode(int sourceIndex, uint8_t engineMode);
+	void setDx7OpMask(int sourceIndex, uint8_t opMask6Bits);
+	void setDx7Feedback(int sourceIndex, uint8_t feedback0To7);
 	[[nodiscard]] std::string getPatchName() const;
 	[[nodiscard]] std::string getFirmwareBadge() const;
 	[[nodiscard]] std::vector<std::string> getWarnings() const;
@@ -108,10 +144,21 @@ public:
 	void flushPendingPresetForTesting();
 	void drainRetiredSnapshotsForUi() { drainRetiredSnapshots(); }
 
+	/// Non-RT accessors for notePattern[16] (persists in <arpeggiator notePattern="..."> XML/state).
+	[[nodiscard]] std::array<int8_t, PATTERN_MAX_BUFFER_SIZE> getArpNotePattern() const;
+	void setArpNotePattern(const std::array<int8_t, PATTERN_MAX_BUFFER_SIZE>& pattern);
+
 private:
 	void handleAsyncUpdate() override;
 	void timerCallback() override;
 	void scheduleSyncPollOnMessageThread();
+	bool drainPendingModCommandsOnAudioThread();
+	void updateTelemetryAtomics() noexcept;
+	void publishDx7TelemetryFromSound() noexcept;
+	void applyPendingDx7EditsOnAudioThread() noexcept;
+	[[nodiscard]] PatchCableSnapshot buildEffectiveSnapshotLocked() const;
+	[[nodiscard]] bool canSourcePatchToParamWithSnapshot(PatchSource source, uint32_t destDescriptor,
+	                                                       const PatchCableSnapshot* snapshotOverride) const;
 
 	static void internalChunkCallback(void* userData, std::span<const StereoSample> inAudio,
 	                                  std::span<StereoSample> outAudio,
@@ -132,6 +179,7 @@ private:
 
 	juce::AudioProcessorValueTreeState apvts_;
 	SynthParamBridge paramBridge_;
+	PatchCableBridge patchCableBridge_;
 	BlockResampler resampler_;
 
 	// Live engine state (solely mutated on audio thread once prepared)
@@ -146,6 +194,10 @@ private:
 	float outputTrimDb_{0.0f};
 	bool arpBypass_{false};
 	bool stutterTrigger_{false};
+	int64_t lastSidechainSyncStep_{-1};
+	double chunkPpqAccumulator_{0.0};
+	uint32_t lastConsumedSideChainHitTime_{0};
+	bool hasConsumedSideChainHit_{false};
 
 	// Per-channel Sustain Pedal CC64 hold tracker (audio-thread only)
 	std::array<bool, 16> sustainPedalDown_{};
@@ -166,6 +218,34 @@ private:
 	std::string cachedFirmwareBadge_{"c1.3.0"};
 	std::vector<std::string> cachedWarnings_;
 	std::string lastErrorText_;
+	std::array<int8_t, PATTERN_MAX_BUFFER_SIZE> liveNotePattern_{};
+	std::array<std::atomic<int8_t>, PATTERN_MAX_BUFFER_SIZE> pendingNotePattern_{};
+	std::atomic<uint32_t> notePatternPendingSeq_{0};
+	uint32_t appliedNotePatternSeq_{0};
+	bool notePatternModified_{false};
+	uint64_t livePresetGen_{1};
+	std::atomic<uint64_t> nonRtPresetGen_{1};
+	uint64_t appliedCommandSeq_{0};
+	uint64_t nextModCommandSeq_{0};
+	bool hasLocalPatchCableEdits_{false};
+	PatchCableSnapshot cachedBaseCableSnap_{};
+	std::vector<ModCommand> pendingModShadow_;
+
+	// DX7 inspection & edit state (per source 0..1)
+	struct Dx7ShadowEdit {
+		bool dirtyEngineMode{false};
+		bool dirtyOpMask{false};
+		bool dirtyFeedback{false};
+		uint8_t engineMode{0};
+		uint8_t opMask{0x3Fu};
+		uint8_t feedback{0};
+	};
+	std::array<Dx7ShadowEdit, kNumSources> dx7Shadow_{};
+	std::array<std::atomic<uint32_t>, kNumSources> dx7PendingPacked_{};
+	std::array<std::atomic<uint32_t>, kNumSources> dx7PendingSeq_{};
+	std::array<uint32_t, kNumSources> dx7AppliedSeq_{};
+	std::array<std::atomic<uint32_t>, kNumSources> dx7TelemetryPacked_{};
+
 	bool pendingWrapperMeta_{false};
 	bool pendingMpeEnabled_{false};
 	float pendingOutputTrimDb_{0.0f};
@@ -182,6 +262,12 @@ private:
 	std::atomic<int> currentSynthMode_{static_cast<int>(SynthMode::SUBTRACTIVE)};
 	std::atomic<float> outLevelL_{0.0f};
 	std::atomic<float> outLevelR_{0.0f};
+	std::array<std::atomic<float>, 4> lfoPhase_{};
+	std::array<std::atomic<float>, 4> envLevel_{};
+	std::atomic<float> compGrDb_{0.0f};
+	std::atomic<float> sidechainDuckGain_{1.0f};
+	std::atomic<uint16_t> stageActiveMask_{0};
+	std::atomic<int> arpStepIndex_{-1};
 	std::atomic<double> tailLengthSeconds_{0.5};
 	std::atomic<bool> isPrepared_{false};
 

@@ -27,8 +27,16 @@ public:
 	void noteOff(ModelStackWithThreeMainThings* modelStack, int32_t noteCode);
 	void allNotesOff(ModelStackWithThreeMainThings* modelStack);
 	void clearModFXState() { clearModFXMemory(); }
+	void rearrangeArpPattern() {
+		if (arpeggiator.notes.getNumElements() > 0) {
+			arpeggiator.rearrangePatterntArpNotes(&arpSettings);
+		}
+	}
 
-	Arpeggiator arpeggiator;
+	struct VstArpeggiator final : public Arpeggiator {
+		friend class VstSound;
+	};
+	VstArpeggiator arpeggiator;
 	ArpeggiatorSettings arpSettings;
 };
 

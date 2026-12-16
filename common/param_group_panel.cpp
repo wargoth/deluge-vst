@@ -1,4 +1,5 @@
 #include "common/param_group_panel.h"
+#include "common/ui/deluge_theme.h"
 #include <algorithm>
 #include <cmath>
 
@@ -22,7 +23,28 @@ StereoLevelMeter::StereoLevelMeter(juce::String titleText) : title_(std::move(ti
 void StereoLevelMeter::setLevels(float leftLinear, float rightLinear) noexcept {
 	const float l = linearToDbClamped(leftLinear);
 	const float r = linearToDbClamped(rightLinear);
-	if (std::abs(l - leftDb_) > 0.2f || std::abs(r - rightDb_) > 0.2f) {
+
+	auto updatePeak = [](float levelDb, float& peakDb, int& holdFrames) {
+		if (levelDb >= peakDb) {
+			peakDb = levelDb;
+			holdFrames = 24;
+			return true;
+		}
+		if (holdFrames > 0) {
+			--holdFrames;
+			return false;
+		}
+		if (peakDb > -60.0f) {
+			peakDb = std::max(levelDb, peakDb - 1.5f);
+			return true;
+		}
+		return false;
+	};
+
+	const bool peakChangedL = updatePeak(l, leftPeakDb_, leftHoldFrames_);
+	const bool peakChangedR = updatePeak(r, rightPeakDb_, rightHoldFrames_);
+
+	if (std::abs(l - leftDb_) > 0.2f || std::abs(r - rightDb_) > 0.2f || peakChangedL || peakChangedR) {
 		leftDb_ = l;
 		rightDb_ = r;
 		repaint();
@@ -30,82 +52,55 @@ void StereoLevelMeter::setLevels(float leftLinear, float rightLinear) noexcept {
 }
 
 void StereoLevelMeter::paint(juce::Graphics& g) {
-	auto bounds = getLocalBounds().toFloat().reduced(1.0f);
-	g.setColour(juce::Colour(0xff14181f));
+	namespace Theme = ui::Theme;
+	auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+	g.setColour(Theme::colour(Theme::kBgScope));
 	g.fillRoundedRectangle(bounds, 3.0f);
-	g.setColour(juce::Colour(0xff2d3544));
+	g.setColour(Theme::colour(Theme::kSilkLine));
 	g.drawRoundedRectangle(bounds, 3.0f, 1.0f);
 
-	auto inner = bounds.reduced(3.0f);
-	const float labelWidth = 24.0f;
-	auto labelRect = inner.removeFromLeft(labelWidth);
-	g.setColour(juce::Colour(0xff9aa8be));
-	g.setFont(10.5f);
-	g.drawText(title_, labelRect, juce::Justification::centredLeft);
+	auto inner = bounds.reduced(3.5f, 3.0f);
+	if (title_.isNotEmpty() && inner.getWidth() > 48.0f) {
+		auto labelRect = inner.removeFromLeft(22.0f);
+		g.setColour(Theme::colour(Theme::kTextMuted));
+		g.setFont(Theme::makeFont(9.5f, true, true));
+		g.drawText(title_, labelRect, juce::Justification::centredLeft, false);
+		inner.removeFromLeft(2.0f);
+	}
 
-	auto drawBar = [&](juce::Rectangle<float> barRect, float db) {
-		g.setColour(juce::Colour(0xff232a36));
-		g.fillRect(barRect);
+	auto drawSegmentedBar = [&](juce::Rectangle<float> barRect, float db, float peakDb) {
+		constexpr int kNumSegs = 12;
+		const float gap = 1.5f;
+		const float totalW = barRect.getWidth();
+		const float segW = std::max(1.5f, (totalW - gap * static_cast<float>(kNumSegs - 1)) / static_cast<float>(kNumSegs));
 		const float norm = std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f);
-		auto fill = barRect.withWidth(barRect.getWidth() * norm);
-		juce::Colour col = (db > -1.0f) ? juce::Colour(0xffe05252)
-		                 : (db > -9.0f) ? juce::Colour(0xffe6b84c)
-		                                : juce::Colour(0xff49c48a);
-		g.setColour(col);
-		g.fillRect(fill);
+		const int litCount = static_cast<int>(std::round(norm * static_cast<float>(kNumSegs)));
+		const float peakNorm = std::clamp((peakDb + 60.0f) / 60.0f, 0.0f, 1.0f);
+		const int peakIdx = (peakDb > -59.5f) ? std::clamp(static_cast<int>(std::ceil(peakNorm * static_cast<float>(kNumSegs))) - 1, 0, kNumSegs - 1) : -1;
+
+		for (int i = 0; i < kNumSegs; ++i) {
+			const float sx = barRect.getX() + static_cast<float>(i) * (segW + gap);
+			const juce::Rectangle<float> segRect(sx, barRect.getY(), segW, barRect.getHeight());
+			const juce::Colour litCol = (i >= kNumSegs - 2) ? Theme::colour(Theme::kPadRed)
+			                          : (i >= kNumSegs - 5) ? Theme::colour(Theme::kPadAmber)
+			                                                : Theme::colour(Theme::kPadMint);
+			if (i < litCount) {
+				g.setColour(litCol);
+			}
+			else if (i == peakIdx) {
+				g.setColour(litCol.brighter(0.25f));
+			}
+			else {
+				g.setColour(Theme::colour(0xff1A2029u));
+			}
+			g.fillRoundedRectangle(segRect, 1.0f);
+		}
 	};
 
-	const float h = (inner.getHeight() - 2.0f) * 0.5f;
-	drawBar(inner.removeFromTop(h), leftDb_);
+	const float h = std::max(2.0f, (inner.getHeight() - 2.0f) * 0.5f);
+	drawSegmentedBar(inner.removeFromTop(h), leftDb_, leftPeakDb_);
 	inner.removeFromTop(2.0f);
-	drawBar(inner.removeFromTop(h), rightDb_);
-}
-
-// ============================================================================
-// DelugeLookAndFeel
-// ============================================================================
-
-DelugeLookAndFeel::DelugeLookAndFeel() {
-	setColour(juce::ResizableWindow::backgroundColourId, juce::Colour(0xff161a22));
-	setColour(juce::TextButton::buttonColourId, juce::Colour(0xff252c38));
-	setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff3c78d8));
-	setColour(juce::TextButton::textColourOffId, juce::Colour(0xffe4eaf3));
-	setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff202632));
-	setColour(juce::ComboBox::textColourId, juce::Colour(0xffe4eaf3));
-	setColour(juce::ComboBox::outlineColourId, juce::Colour(0xff3b4558));
-	setColour(juce::Label::textColourId, juce::Colour(0xffcdd6e4));
-	setColour(juce::TabbedComponent::backgroundColourId, juce::Colour(0xff181c24));
-	setColour(juce::TabbedButtonBar::tabOutlineColourId, juce::Colour(0xff2c3442));
-}
-
-void DelugeLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
-                                         float sliderPosProportional, float rotaryStartAngle, float rotaryEndAngle,
-                                         juce::Slider& /*slider*/) {
-	const float radius = static_cast<float>(juce::jmin(width, height)) * 0.38f;
-	const float cx = static_cast<float>(x) + static_cast<float>(width) * 0.5f;
-	const float cy = static_cast<float>(y) + static_cast<float>(height) * 0.5f;
-	const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
-
-	g.setColour(juce::Colour(0xff232934));
-	g.fillEllipse(cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
-
-	juce::Path track;
-	track.addCentredArc(cx, cy, radius, radius, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
-	g.setColour(juce::Colour(0xff384254));
-	g.strokePath(track, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-	juce::Path arc;
-	arc.addCentredArc(cx, cy, radius, radius, 0.0f, rotaryStartAngle, angle, true);
-	g.setColour(juce::Colour(0xff5ba4ff));
-	g.strokePath(arc, juce::PathStrokeType(2.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-	juce::Path pointer;
-	const float pLen = radius * 0.72f;
-	const float pThick = 2.0f;
-	pointer.addRectangle(-pThick * 0.5f, -pLen, pThick, pLen * 0.55f);
-	pointer.applyTransform(juce::AffineTransform::rotation(angle).translated(cx, cy));
-	g.setColour(juce::Colour(0xfff0f4fa));
-	g.fillPath(pointer);
+	drawSegmentedBar(inner.removeFromTop(h), rightDb_, rightPeakDb_);
 }
 
 // ============================================================================

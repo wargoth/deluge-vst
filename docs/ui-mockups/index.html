@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>deluge-vst UI Skin &amp; Layout Mockups (WS0)</title>
+<style>
+  :root {
+    --bg-chassis: #121417;
+    --bg-well: #191C21;
+    --bg-scope: #0C0F14;
+    --bg-header: #15181D;
+    --border-silk: rgba(228, 234, 243, 0.28);
+    --border-bracket: rgba(228, 234, 243, 0.65);
+    --text-primary: #E4EAF3;
+    --text-muted: #8E9BAE;
+    --gold-hi: #E8CE82;
+    --gold-mid: #C8A85A;
+    --gold-lo: #8A6D2F;
+    --red-7seg: #FF3B30;
+    --cyan: #38D9FF;
+    --magenta: #E84CFF;
+    --amber: #FFB020;
+    --mint: #3EE089;
+    --blue-env: #3BA4FF;
+    --green-lfo: #4CD964;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #0A0C0F;
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .page {
+    max-width: 1180px;
+    margin: 28px auto;
+    padding: 0 20px 48px;
+  }
+  .chassis-banner {
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-chassis);
+    border: 1px solid var(--border-silk);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+  }
+  .walnut-rail {
+    width: 22px;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, #3A2212 0%, #6B4425 45%, #4E311B 85%, #2B180B 100%);
+    border-right: 1px solid #261409;
+    position: relative;
+  }
+  .walnut-rail.right {
+    border-right: none;
+    border-left: 1px solid #261409;
+  }
+  .banner-body {
+    flex: 1;
+    padding: 24px 28px;
+    background: radial-gradient(circle at 18% 12%, rgba(56, 217, 255, 0.05), transparent 45%),
+                radial-gradient(circle at 85% 80%, rgba(232, 76, 255, 0.05), transparent 45%),
+                var(--bg-chassis);
+  }
+  .top-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--border-silk);
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .subtitle {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .badge-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .badge {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border-silk);
+    background: var(--bg-well);
+    color: var(--text-primary);
+  }
+  .badge.red {
+    color: var(--red-7seg);
+    border-color: rgba(255, 59, 48, 0.45);
+    background: #1B0E0E;
+  }
+  .badge.cyan {
+    color: var(--cyan);
+    border-color: rgba(56, 217, 255, 0.45);
+  }
+  .badge.gold {
+    color: var(--gold-hi);
+    border-color: rgba(200, 168, 90, 0.45);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 18px;
+    margin-top: 22px;
+  }
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-well);
+    border: 1px solid var(--border-silk);
+    border-radius: 6px;
+    padding: 18px 18px 16px;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+  }
+  .card:hover {
+    border-color: var(--cyan);
+    transform: translateY(-2px);
+    background: #1D2128;
+  }
+  .card::before, .card::after {
+    content: "";
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-color: var(--border-bracket);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 4px; }
+  .card::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 4px; }
+  .card-kicker {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 6px;
+  }
+  .card h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .card p {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--text-muted);
+    flex: 1;
+  }
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: var(--bg-scope);
+    border: 1px solid rgba(228, 234, 243, 0.16);
+    color: #CBD5E4;
+  }
+  .card-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gold-hi);
+    border-top: 1px solid rgba(228, 234, 243, 0.12);
+    padding-top: 10px;
+  }
+  .gate-box {
+    margin-top: 22px;
+    background: var(--bg-scope);
+    border: 1px solid var(--border-silk);
+    border-radius: 6px;
+    padding: 18px 20px;
+  }
+  .gate-box h3 {
+    margin: 0 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--amber);
+  }
+  .gate-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+  }
+  .gate-item {
+    background: var(--bg-well);
+    border: 1px solid rgba(228, 234, 243, 0.14);
+    border-radius: 5px;
+    padding: 11px 13px;
+    font-size: 12.5px;
+  }
+  .gate-item strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+  .gate-item span {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+  .dna-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .dna-chip {
+    background: var(--bg-well);
+    border: 1px solid rgba(228, 234, 243, 0.16);
+    border-radius: 5px;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+  .dna-chip b {
+    display: block;
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  @media (max-width: 780px) {
+    .dna-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="chassis-banner">
+      <div class="walnut-rail" aria-hidden="true"></div>
+      <div class="banner-body">
+        <div class="top-row">
+          <div class="brand">
+            <svg width="42" height="42" viewBox="0 0 42 42" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Deluge dot-matrix logo">
+              <rect x="1" y="1" width="40" height="40" rx="6" fill="#0C0F14" stroke="rgba(228,234,243,0.28)"/>
+              <g fill="#E4EAF3">
+                <rect x="8"  y="17" width="4" height="4" rx="0.8" transform="rotate(-45 10 19)"/>
+                <rect x="13" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 15 14)"/>
+                <rect x="18" y="7"  width="4" height="4" rx="0.8" transform="rotate(-45 20 9)"/>
+                <rect x="13" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 15 24)"/>
+                <rect x="18" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 20 19)"/>
+                <rect x="23" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 25 14)"/>
+                <rect x="18" y="27" width="4" height="4" rx="0.8" transform="rotate(-45 20 29)"/>
+                <rect x="23" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 25 24)"/>
+                <rect x="28" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 30 19)"/>
+                <rect x="23" y="32" width="4" height="4" rx="0.8" transform="rotate(-45 25 34)" fill="#38D9FF"/>
+                <rect x="28" y="27" width="4" height="4" rx="0.8" transform="rotate(-45 30 29)" fill="#E84CFF"/>
+              </g>
+            </svg>
+            <div>
+              <h1>deluge-vst UI Skin &amp; Layout Mockups</h1>
+              <p class="subtitle">WS0 Visual Sign-Off Hub &mdash; Pure-2D Hardware Hybrid (Serum 2 &times; Synthstrom Deluge &times; NI Massive)</p>
+            </div>
+          </div>
+          <div class="badge-strip">
+            <span class="badge red">7-SEG READY</span>
+            <span class="badge cyan">132 SYNTH + 52 FX PARAMS</span>
+            <span class="badge gold">15 PATCH SOURCES / 32 CABLES</span>
+            <span class="badge">ZERO EXTERNAL DEPS</span>
+          </div>
+        </div>
+
+        <div class="dna-row">
+          <div class="dna-chip">
+            <b style="color:#E8CE82;">1. Synthstrom Deluge Hardware</b>
+            Matte anodized black aluminum, permanent walnut wood side cheeks, white silkscreen flow brackets, 4-digit red 7-seg readout, brushed gold encoders + 4-LED ladders, backlit RGB silicone pads.
+          </div>
+          <div class="dna-chip">
+            <b style="color:#38D9FF;">2. Serum 2 Ergonomics</b>
+            Focused top-level tabs (no 132-knob wall), recessed dark scope glass visualizers (Osc wave, Dual Filter, ADSR Env, LFO), draggable breakpoint handles, crisp numeric pills.
+          </div>
+          <div class="dna-chip">
+            <b style="color:#4CD964;">3. NI Massive Modulation Clarity</b>
+            Color-coded modulator drag pills with crosshairs (Blue ENV, Green LFO, Amber Perf, Magenta SC/RND), 1&ndash;3 numbered mod slots beneath knobs, live colored modulation arcs.
+          </div>
+        </div>
+
+        <div class="grid">
+          <a class="card" href="deluge-synth-mockup.html">
+            <div class="card-kicker">Interactive Plugin Editor &bull; 1160&times;740</div>
+            <h2>DelugeSynth Mockup (Single Approved Layout)</h2>
+            <p>
+              Finalized 1160&times;740 editor with 5 focused tabs (<code>SYNTH</code>, <code>MATRIX</code>, 100%-parity 2&times;5 <code>FX</code> rack, 25-param Community-Firmware <code>ARP</code> with 16-step pattern editor, and <code>GLB</code>), inline modulator drag pills (ENV&nbsp;1&ndash;4, LFO&nbsp;1&ndash;4, Expression), 16&times;8 RGB pad matrix, <code>SUBTRACTIVE</code> / <code>FM</code> / <code>RINGMOD</code> + 6-Op <code>DX7</code> scope, and permanent walnut cheeks.
+            </p>
+            <div class="card-meta">
+              <span class="pill">132 / 132 Real Controls</span>
+              <span class="pill">5 Tabs: SYNTH | MATRIX | FX | ARP | GLB</span>
+              <span class="pill">100% FX Parity + 25-Param Arp</span>
+              <span class="pill">6-Op DX7 Scope + AMP MOD</span>
+            </div>
+            <div class="card-cta">
+              <span>Open deluge-synth-mockup.html</span>
+              <span>&rarr;</span>
+            </div>
+          </a>
+
+          <a class="card" href="deluge-fx-mockup.html">
+            <div class="card-kicker">Interactive Signal-Chain Rack &bull; 1080&times;640</div>
+            <h2>DelugeFX Mockup (2&times;5 10-Stage Rack)</h2>
+            <p>
+              Hardware-faithful 10-stage DSP signal-chain rack matching Deluge firmware verbatim (zero VST-wrapper controls): <code>DUAL FILTER</code> &rarr; <code>DRIVE &amp; FOLD</code> &rarr; <code>LO-FI CRUSH</code> &rarr; <code>MOD FX / GRAIN</code> &rarr; <code>2-BAND EQ</code> &rarr; <code>DELAY</code> (<code>PING-PONG</code>, <code>ANALOG</code>) &rarr; <code>STUTTER</code> (<code>QUANTIZED</code>, <code>REVERSE</code>, <code>PING-PONG</code>) &rarr; <code>REVERB</code> &rarr; separated <code>COMPRESSOR</code> &amp; <code>SIDECHAIN DUCK</code>, plus header <code>POST LEVEL</code> &amp; <code>PAN</code>.
+            </p>
+            <div class="card-meta">
+              <span class="pill">52 / 52 Real Controls</span>
+              <span class="pill">10 DSP Stages (2&times;5)</span>
+              <span class="pill">Separated Comp &amp; Sidechain</span>
+              <span class="pill">Synth/FX Parity</span>
+            </div>
+            <div class="card-cta">
+              <span>Open deluge-fx-mockup.html</span>
+              <span>&rarr;</span>
+            </div>
+          </a>
+
+          <a class="card" href="skin-tokens-and-components.html">
+            <div class="card-kicker">Design Contract &bull; JUCE 0xffRRGGBB Spec</div>
+            <h2>Skin Tokens &amp; SVG Component Specimens</h2>
+            <p>
+              Complete visual palette with exact hex &amp; C++ <code>0xffRRGGBB</code> constants, all 15 <code>PatchSource</code> colors, and interactive SVG specimens for Standard/Modulated Knobs, Brushed Gold Encoders (<code>POST LEVEL</code>), Backlit RGB Silicone Pads, Red 7-Segment Readouts, separated <code>COMPRESSOR</code> &amp; <code>SIDECHAIN DUCK</code> cards, 6-Op <code>DX7</code> algorithm/operator scope, and spelled-out FX stage controls.
+            </p>
+            <div class="card-meta">
+              <span class="pill">DelugeTheme Tokens</span>
+              <span class="pill">Comp &amp; Sidechain Cards</span>
+              <span class="pill">DX7 6-Op Scope</span>
+              <span class="pill">Spelled-Out FX Labels</span>
+            </div>
+            <div class="card-cta">
+              <span>Open skin-tokens-and-components.html</span>
+              <span>&rarr;</span>
+            </div>
+          </a>
+        </div>
+
+        <div class="gate-box">
+          <h3>WS0 Finalized Visual Architecture (Approved Layout Contract)</h3>
+          <div class="gate-grid">
+            <div class="gate-item">
+              <strong>1. Single Approved Layout (Unified Hybrid Editor)</strong>
+              <span><b>DelugeSynth (1160&times;740)</b> uses 5 dedicated tabs (<code>SYNTH | MATRIX | FX | ARP | GLB</code>), inline ENV/LFO/Expression mod pills, a full 25-param Community-Firmware Arpeggiator, and 100% FX parity on the 2&times;5 <code>FX</code> tab.</span>
+            </div>
+            <div class="gate-item">
+              <strong>2. Hardware-Faithful DelugeFX (1080&times;640) &amp; Walnut Cheeks</strong>
+              <span>Permanent walnut wood side cheeks on both plugins; <b>DelugeFX</b> renders the 2&times;5 10-stage rack with separated <code>COMPRESSOR</code> &amp; <code>SIDECHAIN DUCK</code> cards, spelled-out labels, and zero VST-wrapper trim/bypass clutter.</span>
+            </div>
+            <div class="gate-item">
+              <strong>3. OscType::DX7 6-Operator Scope &amp; MATRIX Grid</strong>
+              <span>Selecting <code>DX7</code> in Subtractive/RingMod renders a 6-operator algorithm scope, dims <code>Wave</code> (N/A), and relabels Pulse Width to <code>AMP MOD</code>. <b>MATRIX</b> pairs the 32-cable table with the 16&times;8 RGB silicone pad grid.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="walnut-rail right" aria-hidden="true"></div>
+    </div>
+  </div>
+</body>
+</html>

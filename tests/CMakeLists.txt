@@ -53,9 +53,12 @@ target_link_libraries(deluge_core_ws3_tests
 
 add_executable(deluge_synth_ws4_tests
     rt_safety/rt_global_new_trap.cpp
+    unit/patch_cable_bridge_test.cpp
     unit/synth_golden_and_state_test.cpp
     unit/synth_editor_smoke_test.cpp
     ../plugins/deluge_synth/SynthProcessor.cpp
+    ../plugins/deluge_synth/ModMatrixPanel.cpp
+    ../plugins/deluge_synth/SynthMainView.cpp
     ../plugins/deluge_synth/SynthEditor.cpp
 )
 
@@ -82,6 +85,7 @@ add_executable(deluge_fx_ws5_tests
     unit/fx_processing_test.cpp
     unit/fx_editor_smoke_test.cpp
     ../plugins/deluge_fx/FxProcessor.cpp
+    ../plugins/deluge_fx/FxRackView.cpp
     ../plugins/deluge_fx/FxEditor.cpp
 )
 
@@ -120,6 +124,32 @@ target_link_libraries(deluge_core_ws6_embedded_audio_tests
         deluge_build_options
 )
 
+add_executable(deluge_ui_widgets_tests
+    unit/ui_widgets_test.cpp
+    ../plugins/deluge_synth/SynthProcessor.cpp
+    ../plugins/deluge_synth/ModMatrixPanel.cpp
+    ../plugins/deluge_synth/SynthMainView.cpp
+    ../plugins/deluge_synth/SynthEditor.cpp
+)
+
+target_compile_definitions(deluge_ui_widgets_tests
+    PRIVATE
+        DELUGE_VST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+        JucePlugin_Name="DelugeSynth"
+)
+
+target_include_directories(deluge_ui_widgets_tests
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}
+)
+
+target_link_libraries(deluge_ui_widgets_tests
+    PRIVATE
+        deluge_vst_common
+        Catch2::Catch2WithMain
+        deluge_build_options
+)
+
 add_subdirectory(vst3_smoke_host)
 
 if(DELUGE_VST_ENABLE_TSAN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -154,6 +184,9 @@ if(DELUGE_VST_ENABLE_TSAN AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME SynthGoldenAndStateTest
         COMMAND ${_tsan_launcher} $<TARGET_FILE:deluge_synth_ws4_tests> "SynthGoldenAndStateTest*"
     )
+    add_test(NAME PatchCableBridgeTest
+        COMMAND ${_tsan_launcher} $<TARGET_FILE:deluge_synth_ws4_tests> "PatchCableBridgeTest*"
+    )
     add_test(NAME FxProcessingTest
         COMMAND ${_tsan_launcher} $<TARGET_FILE:deluge_fx_ws5_tests> "FxProcessingTest*"
     )
@@ -173,4 +206,5 @@ else()
     catch_discover_tests(deluge_synth_ws4_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
     catch_discover_tests(deluge_fx_ws5_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
     catch_discover_tests(deluge_core_ws6_embedded_audio_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
+    catch_discover_tests(deluge_ui_widgets_tests DISCOVERY_MODE ${_deluge_catch_discovery_mode})
 endif()

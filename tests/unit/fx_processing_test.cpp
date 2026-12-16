@@ -664,3 +664,52 @@ TEST_CASE("FxProcessingTest: normal DAW-level headroom without overdrive, collap
 		fx.releaseResources();
 	}
 }
+
+TEST_CASE("FxProcessingTest: 10-stage active mask telemetry, sidechainDuckGain, and masterBypass reset",
+          "[ws3][ws5][fx][telemetry]") {
+	deluge::vst::FxProcessor fx;
+	fx.prepareToPlay(44100.0, 64);
+
+	juce::AudioBuffer<float> audio(2, 64);
+	juce::MidiBuffer empty;
+	for (int i = 0; i < 64; ++i) {
+		audio.setSample(0, i, 0.3f * std::sin(0.1f * static_cast<float>(i)));
+		audio.setSample(1, i, 0.3f * std::sin(0.1f * static_cast<float>(i)));
+	}
+	fx.processBlock(audio, empty);
+	REQUIRE(fx.getStageActiveMask() == 0u);
+	REQUIRE(fx.getSidechainDuckGain() == Catch::Approx(1.0f));
+
+	// Activate all 10 hardware stages
+	setParamNorm(fx, "lpf_freq", 0.35f);
+	setParamNorm(fx, "wavefold", 0.25f);
+	setParamNorm(fx, "srr", 0.35f);
+	setParamDenorm(fx, "modfx_type", 2.0f);
+	setParamDenorm(fx, "bass", 0.4f);
+	setParamNorm(fx, "delay_amount", 0.4f);
+	setParamDenorm(fx, "stutter_trig", 1.0f);
+	setParamNorm(fx, "reverb_amount", 0.3f);
+	setParamNorm(fx, "comp_thresh", 0.6f);
+	setParamNorm(fx, "sidechain_duck", 0.7f);
+	setParamDenorm(fx, "sidechain_midi_trig", 1.0f);
+
+	juce::MidiBuffer scMidi;
+	scMidi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<uint8_t>(127)), 0);
+	for (int b = 0; b < 6; ++b) {
+		for (int i = 0; i < 64; ++i) {
+			audio.setSample(0, i, 0.5f * std::sin(0.15f * static_cast<float>(i)));
+			audio.setSample(1, i, 0.5f * std::sin(0.15f * static_cast<float>(i)));
+		}
+		fx.processBlock(audio, b == 0 ? scMidi : empty);
+	}
+	REQUIRE(fx.getStageActiveMask() == 0x03FFu);
+	REQUIRE(fx.getSidechainDuckGain() < 1.0f);
+
+	// Master bypass early-return resets stage mask, duckGain, and compGrDb
+	setParamDenorm(fx, "master_bypass", 1.0f);
+	fx.processBlock(audio, empty);
+	REQUIRE(fx.getStageActiveMask() == 0u);
+	REQUIRE(fx.getSidechainDuckGain() == Catch::Approx(1.0f));
+	REQUIRE(fx.getCompressorGrDb() == Catch::Approx(0.0f));
+	fx.releaseResources();
+}

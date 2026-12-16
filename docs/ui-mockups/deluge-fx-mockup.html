@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DelugeFX UI Mockup &mdash; 1080&times;640 (Hardware-Faithful Signal-Chain Rack)</title>
+<style>
+  :root {
+    --bg-chassis: #121417;
+    --bg-well: #191C21;
+    --bg-scope: #0C0F14;
+    --bg-header: #15181D;
+    --border-silk: rgba(228, 234, 243, 0.28);
+    --border-bracket: rgba(228, 234, 243, 0.65);
+    --text-primary: #E4EAF3;
+    --text-muted: #8E9BAE;
+    --gold-hi: #E8CE82;
+    --gold-mid: #C8A85A;
+    --red-7seg: #FF3B30;
+    --cyan: #38D9FF;
+    --magenta: #E84CFF;
+    --amber: #FFB020;
+    --mint: #3EE089;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #090B0E; color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .stage-wrap { max-width: 1140px; margin: 16px auto 36px; padding: 0 16px; }
+  .preview-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: #14171C; border: 1px solid var(--border-silk); border-radius: 6px;
+    padding: 8px 14px; margin-bottom: 14px;
+  }
+  .tb-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tb-link {
+    background: var(--bg-scope); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 4px;
+    padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: none;
+  }
+  .tb-link:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* 1080x640 Chassis with Permanent Walnut Side Cheeks */
+  .chassis-scroll { overflow-x: auto; padding-bottom: 8px; }
+  .chassis {
+    width: 1080px; height: 640px; margin: 0 auto;
+    display: flex; align-items: stretch;
+    background: var(--bg-chassis); border: 1px solid rgba(228,234,243,0.34);
+    border-radius: 8px; overflow: hidden;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.75);
+  }
+  .walnut-cheek {
+    width: 18px; flex-shrink: 0; position: relative;
+    background: linear-gradient(90deg, #3A2212 0%, #6B4425 48%, #4E311B 82%, #261409 100%);
+    border-right: 1px solid #241309;
+    box-shadow: inset 0 0 8px rgba(0,0,0,0.45);
+  }
+  .walnut-cheek::after {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(180deg, rgba(255,220,170,0.03) 0px, rgba(0,0,0,0.08) 14px, rgba(255,220,170,0.02) 28px);
+    pointer-events: none;
+  }
+  .walnut-cheek.right { border-right: none; border-left: 1px solid #241309; }
+  .chassis-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+  /* Top Hardware Header (68px) */
+  .fx-header {
+    height: 68px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--bg-header); border-bottom: 1px solid var(--border-silk);
+  }
+  .brand-block { display: flex; align-items: center; gap: 8px; }
+  .hdr-center { display: flex; align-items: center; gap: 12px; }
+  .hdr-right { display: flex; align-items: center; gap: 10px; }
+  .hw-btn {
+    background: var(--bg-well); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 3px;
+    padding: 4px 8px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .hw-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+  /* Sub-strip */
+  .rack-subbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; height: 24px; background: #101317; border-bottom: 1px solid var(--border-silk);
+    font-size: 9.5px; color: var(--text-muted);
+  }
+
+  /* Balanced 2x5 Signal-Chain Rack (shared geometry with DelugeSynth FX tab) */
+  .rack-body { flex: 1; padding: 9px 11px; display: flex; flex-direction: column; min-height: 0; }
+  .fx-rack-grid {
+    display: grid;
+    grid-template-columns: 1fr 12px 1fr 12px 1fr 12px 1fr 12px 1fr;
+    grid-template-rows: 1fr 16px 1fr;
+    gap: 4px; flex: 1; min-height: 0;
+  }
+  .flow-arrow {
+    display: flex; align-items: center; justify-content: center;
+    color: rgba(228,234,243,0.7); font-size: 12px; font-weight: 700; user-select: none;
+  }
+  .flow-row-bridge {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 6px;
+    color: rgba(228,234,243,0.65); font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: 0.06em;
+  }
+
+  .stage-card {
+    position: relative; background: var(--bg-well);
+    border: 1px solid var(--border-silk); border-radius: 5px;
+    padding: 6px 7px; display: flex; flex-direction: column; gap: 4px; min-height: 0;
+  }
+  .stage-card.bypassed { opacity: 0.5; }
+  .stage-card::before, .stage-card::after {
+    content: ""; position: absolute; width: 7px; height: 7px;
+    border-color: var(--border-bracket); border-style: solid; pointer-events: none;
+  }
+  .stage-card::before { top: -1px; left: -1px; border-width: 1.5px 0 0 1.5px; }
+  .stage-card::after  { bottom: -1px; right: -1px; border-width: 0 1.5px 1.5px 0; }
+
+  .stage-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    border-bottom: 1px solid rgba(228,234,243,0.1); padding-bottom: 3px;
+  }
+  .stage-title-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .stage-led {
+    width: 7px; height: 7px; border-radius: 50%; background: #3EE089;
+    box-shadow: 0 0 6px rgba(62,224,137,0.65); cursor: pointer; flex-shrink: 0;
+  }
+  .stage-led.off { background: #2D343E; box-shadow: none; }
+  .stage-title { font-size: 9px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
+  .stage-sub { font-family: ui-monospace, monospace; font-size: 8.5px; color: var(--text-muted); white-space: nowrap; }
+
+  select.hw-sel {
+    background: var(--bg-scope); color: var(--text-primary);
+    border: 1px solid var(--border-silk); border-radius: 3px;
+    padding: 2px 4px; font-size: 9px; cursor: pointer;
+  }
+  select.hw-sel:hover { border-color: var(--cyan); }
+  .knob-wrap { display: flex; flex-wrap: wrap; gap: 2px 3px; justify-content: space-around; align-items: flex-start; }
+  .knob-item { display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; user-select: none; min-width: 44px; }
+  .knob-lbl { font-size: 7.5px; font-weight: 700; color: #CBD5E4; letter-spacing: 0.03em; text-align: center; }
+
+  .pad-mini {
+    background: #1B2028; color: var(--text-muted); border: 1px solid var(--border-silk);
+    border-radius: 3px; padding: 2px 5px; font-size: 8px; font-weight: 700; cursor: pointer;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .pad-mini.on { background: rgba(56,217,255,0.18); color: var(--cyan); border-color: var(--cyan); }
+  .pad-mini.stutter-on {
+    background: radial-gradient(circle, #FFEBB4 0%, #FFB020 70%, #5C3A08 100%);
+    color: #1C1102; border-color: #FFD06B; box-shadow: 0 0 8px rgba(255,176,32,0.5);
+  }
+  .inline-ctrls { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .hdr-knobs { display: flex; align-items: center; gap: 8px; }
+  .hdr-knob-pill {
+    display: flex; align-items: center; gap: 5px; padding: 3px 7px;
+    background: var(--bg-well); border: 1px solid var(--border-silk); border-radius: 4px; cursor: pointer;
+  }
+  .hdr-knob-pill:hover { border-color: var(--cyan); }
+</style>
+</head>
+<body>
+<div class="stage-wrap">
+  <div class="preview-toolbar">
+    <div class="tb-group">
+      <a class="tb-link" href="index.html">&larr; Hub</a>
+      <a class="tb-link" href="deluge-synth-mockup.html">DelugeSynth</a>
+      <a class="tb-link" href="skin-tokens-and-components.html">Tokens</a>
+    </div>
+    <div class="tb-group">
+      <span class="mono" style="font-size:11px;color:#8E9BAE;">DelugeFX Hardware-Faithful 2&times;5 Rack &bull; Unified Visual Language with DelugeSynth FX Tab</span>
+    </div>
+    <div class="tb-group">
+      <span class="mono" style="font-size:10.5px;color:#E8CE82;">1080&times;640px Chassis</span>
+    </div>
+  </div>
+
+  <div class="chassis-scroll">
+    <div class="chassis" id="fxChassis">
+      <div class="walnut-cheek" aria-hidden="true"></div>
+      <div class="chassis-main">
+        <!-- TOP HARDWARE BAR (68px) -->
+        <div class="fx-header">
+          <div class="brand-block">
+            <svg width="36" height="36" viewBox="0 0 42 42" xmlns="http://www.w3.org/2000/svg" aria-label="DelugeFX logo">
+              <rect x="1" y="1" width="40" height="40" rx="5" fill="#0C0F14" stroke="rgba(228,234,243,0.3)"/>
+              <g fill="#E4EAF3">
+                <rect x="8" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 10 19)"/>
+                <rect x="13" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 15 14)"/>
+                <rect x="18" y="7" width="4" height="4" rx="0.8" transform="rotate(-45 20 9)"/>
+                <rect x="13" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 15 24)" fill="#FFB020"/>
+                <rect x="18" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 20 19)" fill="#38D9FF"/>
+                <rect x="23" y="12" width="4" height="4" rx="0.8" transform="rotate(-45 25 14)"/>
+                <rect x="18" y="27" width="4" height="4" rx="0.8" transform="rotate(-45 20 29)"/>
+                <rect x="23" y="22" width="4" height="4" rx="0.8" transform="rotate(-45 25 24)" fill="#E84CFF"/>
+                <rect x="28" y="17" width="4" height="4" rx="0.8" transform="rotate(-45 30 19)"/>
+              </g>
+            </svg>
+            <div>
+              <div style="font-size:13px;font-weight:800;letter-spacing:0.05em;">DELUGE FX</div>
+              <div class="mono" style="font-size:9.5px;color:var(--gold-hi);">GLOBAL EFFECTABLE &bull; FW c1.3.0</div>
+            </div>
+          </div>
+
+          <!-- Hardware Post-FX Master Level + Pan + Red 7-Seg BPM/GR + Stereo OUT Meter -->
+          <div class="hdr-center">
+            <div class="hdr-knobs" id="hdrPostKnobs"></div>
+            <svg id="fxSevenSeg" width="136" height="44" viewBox="0 0 136 44" xmlns="http://www.w3.org/2000/svg" aria-label="Host BPM and Gain Reduction">
+              <rect x="1" y="1" width="134" height="42" rx="4" fill="#090B0E" stroke="rgba(228,234,243,0.28)"/>
+              <rect x="5" y="5" width="126" height="34" rx="3" fill="#120708"/>
+              <g id="fxSegDigits"></g>
+            </svg>
+            <svg id="outMeterSvg" width="26" height="44" viewBox="0 0 26 44" xmlns="http://www.w3.org/2000/svg" aria-label="Stereo output meter"></svg>
+          </div>
+
+          <div class="hdr-right">
+            <button class="hw-btn" onclick="setFxSeg('LOAD')">Load FX XML</button>
+            <button class="hw-btn" onclick="setFxSeg('SAVE')">Save FX XML</button>
+          </div>
+        </div>
+
+        <!-- SUBBAR -->
+        <div class="rack-subbar">
+          <span class="mono" style="color:var(--cyan);font-weight:700;">DELUGE FX SIGNAL CHAIN &mdash; 10 DEDICATED HARDWARE STAGES (COMPRESSOR &amp; SIDECHAIN DUCKING SEPARATED)</span>
+          <span class="mono">Click knobs to step value &bull; Click stage LED to toggle stage</span>
+        </div>
+
+        <div class="rack-body">
+          <div class="fx-rack-grid" id="fxRackGrid">
+            <!-- ROW 1: 1. DUAL FILTER -> 2. DRIVE & FOLD -> 3. LO-FI CRUSH -> 4. MOD FX / GRAIN -> 5. 2-BAND EQ -->
+            <div class="stage-card" data-stage="1">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">1. DUAL FILTER</span></div>
+                <select class="hw-sel" data-param="filter_route" title="filter_route"><option>High &rarr; Low</option><option>Low &rarr; High</option><option>Parallel</option></select>
+              </div>
+              <div class="inline-ctrls">
+                <select class="hw-sel" style="flex:1;" data-param="lpf_mode" title="lpf_mode"><option>12dB</option><option selected>24dB</option><option>24dB Drive</option><option>SVF Band</option><option>SVF Notch</option><option>Off</option></select>
+                <select class="hw-sel" style="flex:1;" data-param="hpf_mode" title="hpf_mode"><option>SVF Band</option><option>SVF Notch</option><option selected>HP Ladder</option><option>Off</option></select>
+              </div>
+              <svg width="100%" height="46" viewBox="0 0 180 46" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <line x1="0" y1="20" x2="180" y2="20" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                <path d="M 0 42 Q 20 20 36 20 L 122 20 Q 136 8 144 19 Q 158 38 180 44" fill="rgba(56,217,255,0.1)" stroke="#38D9FF" stroke-width="1.8"/>
+                <circle cx="34" cy="20" r="3.5" fill="#E84CFF" stroke="#FFF" stroke-width="1"/>
+                <circle cx="138" cy="15" r="3.5" fill="#38D9FF" stroke="#FFF" stroke-width="1"/>
+              </svg>
+              <div class="knob-wrap" id="st1Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="2">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">2. DRIVE &amp; FOLD</span></div>
+                <span class="stage-sub">FOLD &amp; SAT</span>
+              </div>
+              <svg width="100%" height="68" viewBox="0 0 180 68" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <line x1="0" y1="34" x2="180" y2="34" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                <line x1="90" y1="0" x2="90" y2="68" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                <path d="M 8 60 Q 48 58 64 14 T 90 34 T 116 54 Q 132 10 172 8" fill="none" stroke="#FFB020" stroke-width="2"/>
+              </svg>
+              <div class="knob-wrap" id="st2Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="3">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">3. LO-FI CRUSH</span></div>
+                <span class="stage-sub">DECIMATE</span>
+              </div>
+              <svg width="100%" height="68" viewBox="0 0 180 68" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <path d="M 6 52 H 30 V 20 H 54 V 10 H 78 V 32 H 102 V 56 H 126 V 40 H 150 V 22 H 174" fill="none" stroke="#38D9FF" stroke-width="1.8"/>
+              </svg>
+              <div class="knob-wrap" id="st3Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="4">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">4. MOD FX / GRAIN</span></div>
+                <select class="hw-sel" data-param="modfx_type" title="modfx_type"><option>Off</option><option>Flanger</option><option selected>Chorus</option><option>Phaser</option><option>Stereo Chorus</option><option>Warble</option><option>Dimension</option><option>Grain</option></select>
+              </div>
+              <svg width="100%" height="50" viewBox="0 0 180 50" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <line x1="0" y1="25" x2="180" y2="25" stroke="rgba(228,234,243,0.1)" stroke-dasharray="3 3"/>
+                <path d="M 6 25 Q 28 7 50 25 T 94 25 T 138 25 T 174 25" fill="none" stroke="#38D9FF" stroke-width="1.8"/>
+                <path d="M 6 25 Q 34 42 62 25 T 118 25 T 174 25" fill="none" stroke="#E84CFF" stroke-width="1.4" opacity="0.8"/>
+              </svg>
+              <div class="knob-wrap" id="st4Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="5">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">5. 2-BAND EQ</span></div>
+                <span class="stage-sub">BASS &amp; TREBLE</span>
+              </div>
+              <svg width="100%" height="50" viewBox="0 0 180 50" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <line x1="0" y1="25" x2="180" y2="25" stroke="rgba(228,234,243,0.14)" stroke-dasharray="3 3"/>
+                <path d="M 0 16 Q 42 16 62 25 L 118 25 Q 140 17 180 17" fill="none" stroke="#3EE089" stroke-width="2"/>
+                <circle cx="42" cy="16" r="3.5" fill="#3EE089" stroke="#FFF" stroke-width="1"/>
+                <circle cx="140" cy="17" r="3.5" fill="#38D9FF" stroke="#FFF" stroke-width="1"/>
+              </svg>
+              <div class="knob-wrap" id="st5Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <!-- SIGNAL FLOW BRIDGE -->
+            <div class="flow-row-bridge">
+              <span>&#8627; ROW 1: FILTER &rarr; DRIVE &amp; FOLD &rarr; LO-FI CRUSH &rarr; MOD FX / GRAIN &rarr; 2-BAND EQ</span>
+              <span>ROW 2: DELAY &rarr; STUTTER &rarr; REVERB &rarr; COMPRESSOR &rarr; SIDECHAIN DUCK &#8627;</span>
+            </div>
+
+            <!-- ROW 2: 6. DELAY -> 7. STUTTER -> 8. REVERB -> 9. COMPRESSOR -> 10. SIDECHAIN DUCK -->
+            <div class="stage-card" data-stage="6">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">6. DELAY</span></div>
+                <span class="stage-sub">STEREO</span>
+              </div>
+              <div class="inline-ctrls">
+                <button class="pad-mini on" data-param="delay_pingpong" title="delay_pingpong">PING-PONG</button>
+                <button class="pad-mini" data-param="delay_analog" title="delay_analog">ANALOG</button>
+              </div>
+              <div class="inline-ctrls">
+                <select class="hw-sel" style="flex:1;" data-param="delay_sync" title="delay_sync"><option>Off</option><option>1/4</option><option selected>1/8</option><option>1/16</option></select>
+                <select class="hw-sel" style="flex:1;" data-param="delay_sync_type" title="delay_sync_type"><option selected>Even</option><option>Triplet</option><option>Dotted</option></select>
+              </div>
+              <svg width="100%" height="44" viewBox="0 0 180 44" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <line x1="16" y1="38" x2="16" y2="6" stroke="#38D9FF" stroke-width="3"/>
+                <line x1="48" y1="38" x2="48" y2="12" stroke="#E84CFF" stroke-width="3"/>
+                <line x1="80" y1="38" x2="80" y2="18" stroke="#38D9FF" stroke-width="3"/>
+                <line x1="112" y1="38" x2="112" y2="24" stroke="#E84CFF" stroke-width="3"/>
+                <line x1="144" y1="38" x2="144" y2="30" stroke="#38D9FF" stroke-width="3"/>
+              </svg>
+              <div class="knob-wrap" id="st6Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="7">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">7. STUTTER</span></div>
+                <button class="pad-mini" id="stutterTrigBtn" data-param="stutter_trig" title="stutter_trig">HOLD</button>
+              </div>
+              <div class="inline-ctrls">
+                <button class="pad-mini on" data-param="stutter_quantized" title="stutter_quantized">QUANTIZED</button>
+                <button class="pad-mini" data-param="stutter_reverse" title="stutter_reverse">REVERSE</button>
+                <button class="pad-mini" data-param="stutter_pingpong" title="stutter_pingpong">PING-PONG</button>
+              </div>
+              <svg width="100%" height="54" viewBox="0 0 180 54" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <rect x="8"  y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.24)" stroke="#FFB020"/>
+                <rect x="36" y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.36)" stroke="#FFB020"/>
+                <rect x="64" y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.5)" stroke="#FFB020"/>
+                <rect x="92" y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.36)" stroke="#FFB020"/>
+                <rect x="120" y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.24)" stroke="#FFB020"/>
+                <rect x="148" y="12" width="22" height="30" rx="2" fill="rgba(255,176,32,0.14)" stroke="#FFB020"/>
+              </svg>
+              <div class="knob-wrap" id="st7Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="8">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">8. REVERB</span></div>
+                <select class="hw-sel" data-param="reverb_model" title="reverb_model"><option>Freeverb</option><option selected>Mutable</option><option>Digital</option></select>
+              </div>
+              <svg width="100%" height="44" viewBox="0 0 180 44" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <path d="M 6 38 Q 22 6 50 12 T 106 24 T 174 38" fill="rgba(56,217,255,0.12)" stroke="#38D9FF" stroke-width="1.8"/>
+                <text x="8" y="14" fill="#8E9BAE" font-family="monospace" font-size="7.5">TAIL DECAY &amp; FILTER</text>
+              </svg>
+              <div class="knob-wrap" id="st8Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="9">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">9. COMPRESSOR</span></div>
+                <span class="stage-sub">RMS BUS</span>
+              </div>
+              <svg width="100%" height="44" viewBox="0 0 180 44" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <rect x="6" y="7" width="168" height="7" rx="2" fill="#1A1F28"/>
+                <rect x="108" y="7" width="66" height="7" rx="2" fill="#FFB020"/>
+                <text x="8" y="25" fill="#8E9BAE" font-family="monospace" font-size="8">GR -3.2 dB (0 = OFF)</text>
+                <path d="M 8 38 L 96 22 L 172 16" fill="none" stroke="#3EE089" stroke-width="1.6"/>
+              </svg>
+              <div class="knob-wrap" id="st9Knobs" style="margin-top:auto;"></div>
+            </div>
+
+            <div class="flow-arrow">&rarr;</div>
+
+            <div class="stage-card" data-stage="10">
+              <div class="stage-head">
+                <div class="stage-title-wrap"><span class="stage-led"></span><span class="stage-title">10. SIDECHAIN DUCK</span></div>
+                <span class="stage-sub">ENVELOPE</span>
+              </div>
+              <div class="inline-ctrls">
+                <select class="hw-sel" style="flex:1;" data-param="sidechain_sync" title="sidechain_sync"><option>Off</option><option selected>1/4</option><option>1/8</option><option>1/16</option></select>
+                <select class="hw-sel" style="flex:1;" data-param="sidechain_sync_type" title="sidechain_sync_type"><option selected>Even</option><option>Triplet</option><option>Dotted</option></select>
+              </div>
+              <svg width="100%" height="50" viewBox="0 0 180 50" xmlns="http://www.w3.org/2000/svg" style="background:#0C0F14;border:1px solid rgba(228,234,243,0.16);border-radius:3px;">
+                <path d="M 6 44 Q 30 44 48 22 Q 76 22 92 44 Q 118 44 136 22 Q 162 22 174 42" fill="rgba(232,76,255,0.12)" stroke="#E84CFF" stroke-width="1.8"/>
+              </svg>
+              <div class="knob-wrap" id="st10Knobs" style="margin-top:auto;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="walnut-cheek right" aria-hidden="true"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  const SEG_MAP = {"0":"abcdef","1":"bc","2":"abged","3":"abgcd","4":"fgbc","5":"afgcd","6":"afedcg","7":"abc","8":"abcdefg","9":"abcfgd","-":"g","B":"fedcg","Y":"fgbcd","P":"abefg","L":"fed","O":"abcdef","A":"abcefg","D":"bcdeg","S":"afgcd","V":"fedcb","E":"afged"," ":"",".":"dp"};
+  window.setFxSeg = function(str) {
+    const g = document.getElementById("fxSegDigits");
+    g.innerHTML = "";
+    const tokens = [];
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === "." && tokens.length > 0) tokens[tokens.length - 1].dp = true;
+      else tokens.push({ ch: str[i].toUpperCase(), dp: false });
+    }
+    while (tokens.length < 4) tokens.unshift({ ch: " ", dp: false });
+    tokens.slice(-4).forEach((tok, idx) => {
+      const ox = 12 + idx * 29, oy = 6;
+      const on = SEG_MAP[tok.ch] || "";
+      const segs = {
+        a:`M ${ox+3} ${oy} L ${ox+19} ${oy} L ${ox+17} ${oy+3} L ${ox+5} ${oy+3} Z`,
+        b:`M ${ox+20} ${oy+1} L ${ox+20} ${oy+15} L ${ox+17} ${oy+13} L ${ox+17} ${oy+4} Z`,
+        c:`M ${ox+20} ${oy+17} L ${ox+20} ${oy+31} L ${ox+17} ${oy+29} L ${ox+17} ${oy+19} Z`,
+        d:`M ${ox+3} ${oy+32} L ${ox+19} ${oy+32} L ${ox+17} ${oy+29} L ${ox+5} ${oy+29} Z`,
+        e:`M ${ox+2} ${oy+17} L ${ox+5} ${oy+19} L ${ox+5} ${oy+29} L ${ox+2} ${oy+31} Z`,
+        f:`M ${ox+2} ${oy+1} L ${ox+5} ${oy+4} L ${ox+5} ${oy+13} L ${ox+2} ${oy+15} Z`,
+        g:`M ${ox+4} ${oy+16} L ${ox+6} ${oy+14} L ${ox+16} ${oy+14} L ${ox+18} ${oy+16} L ${ox+16} ${oy+18} L ${ox+6} ${oy+18} Z`
+      };
+      for (const k of Object.keys(segs)) {
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", segs[k]);
+        p.setAttribute("fill", on.includes(k) ? "#FF3B30" : "#2A1212");
+        g.appendChild(p);
+      }
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", String(ox + 23)); dot.setAttribute("cy", String(oy + 30)); dot.setAttribute("r", "1.8");
+      dot.setAttribute("fill", tok.dp ? "#FF3B30" : "#2A1212");
+      g.appendChild(dot);
+    });
+  };
+  setFxSeg("120.");
+
+  function drawMeter(svgId, litFrom) {
+    const svg = document.getElementById(svgId);
+    svg.innerHTML = `<rect x="1" y="1" width="24" height="42" rx="3" fill="#0C0F14" stroke="rgba(228,234,243,0.2)"/>`;
+    for (let ch = 0; ch < 2; ch++) {
+      for (let i = 0; i < 8; i++) {
+        const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        r.setAttribute("x", String(4 + ch * 10)); r.setAttribute("y", String(4 + i * 4.5));
+        r.setAttribute("width", "7"); r.setAttribute("height", "3.2"); r.setAttribute("rx", "1");
+        const col = i === 0 ? "#FF4554" : (i <= 2 ? "#FFB020" : "#3EE089");
+        r.setAttribute("fill", i >= litFrom ? col : "#1A2029");
+        svg.appendChild(r);
+      }
+    }
+  }
+  drawMeter("outMeterSvg", 2);
+
+  const hdrValues = { fx_volume: 0.75, fx_pan: 0.5 };
+  function renderHeaderPostKnobs() {
+    const specs = [["fx_volume","POST LEVEL"],["fx_pan","PAN"]];
+    document.getElementById("hdrPostKnobs").innerHTML = specs.map(([id, lbl]) => {
+      const val = hdrValues[id];
+      const deg = -135 + val * 270;
+      const rad = (deg - 90) * Math.PI / 180;
+      const px = 16 + 7 * Math.cos(rad), py = 16 + 7 * Math.sin(rad);
+      return `<div class="hdr-knob-pill" data-param="${id}" data-hdr-param="${id}" title="${id}">
+        <svg width="32" height="32" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="16" cy="16" r="12" fill="none" stroke="#28303D" stroke-width="2"/>
+          <circle cx="16" cy="16" r="9" fill="#232933" stroke="rgba(228,234,243,0.25)"/>
+          <line x1="16" y1="16" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="#38D9FF" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div style="font-size:8px;font-weight:800;color:#CBD5E4;letter-spacing:0.05em;">${lbl}</div>
+          <div class="mono" style="font-size:9px;color:#38D9FF;">${id==='fx_pan' ? (Math.round((val-0.5)*100)===0?'C':(val<0.5?'L'+Math.round((0.5-val)*100):'R'+Math.round((val-0.5)*100))) : Math.round(val*100)+'%'}</div>
+        </div>
+      </div>`;
+    }).join("");
+  }
+  renderHeaderPostKnobs();
+
+  document.getElementById("hdrPostKnobs").addEventListener("click", ev => {
+    const pill = ev.target.closest("[data-hdr-param]");
+    if (!pill) return;
+    const pid = pill.dataset.hdrParam;
+    hdrValues[pid] = (hdrValues[pid] + 0.15) > 1.0 ? 0.05 : hdrValues[pid] + 0.15;
+    renderHeaderPostKnobs();
+    setFxSeg(Math.round(hdrValues[pid] * 100).toString().padStart(4, "0"));
+  });
+
+  const stageKnobs = {
+    st1Knobs:  [["lpf_freq","LPF FREQ",0.85],["lpf_res","LPF RES",0.25],["lpf_morph","LPF MORPH",0.0],["hpf_freq","HPF FREQ",0.18],["hpf_res","HPF RES",0.05],["hpf_morph","HPF MORPH",0.0]],
+    st2Knobs:  [["wavefold","WAVEFOLD",0.22],["clipping","SATURATION",0.15]],
+    st3Knobs:  [["srr","SAMPLE RATE",0.1],["bitcrush","BITCRUSH",0.05]],
+    st4Knobs:  [["modfx_rate","RATE",0.38],["modfx_depth","DEPTH",0.5],["modfx_feedback","FEEDBACK",0.2],["modfx_offset","OFFSET",0.5]],
+    st5Knobs:  [["bass","BASS",0.65],["bass_freq","BASS FREQ",0.45],["treble","TREBLE",0.6],["treble_freq","TREBLE FREQ",0.55]],
+    st6Knobs:  [["delay_rate","RATE",0.5],["delay_amount","FEEDBACK",0.35]],
+    st7Knobs:  [["stutter_rate","RATE",0.5]],
+    st8Knobs:  [["reverb_amount","SEND",0.35],["reverb_room","ROOM",0.6],["reverb_damp","DAMP",0.72],["reverb_width","WIDTH",1.0],["reverb_hpf","HPF",0.1],["reverb_lpf","LPF",0.9]],
+    st9Knobs:  [["comp_thresh","THRESHOLD",0.4],["comp_ratio","RATIO",0.5],["comp_attack","ATTACK",0.1],["comp_release","RELEASE",0.2],["comp_hpf","COMP HPF",0.1],["comp_blend","BLEND",1.0]],
+    st10Knobs: [["sidechain_duck","DUCK",0.45],["sidechain_shape","SHAPE",0.36]]
+  };
+
+  function miniKnob(id, label, val) {
+    const a0 = -135, aN = a0 + val * 270;
+    const polar = (deg, r) => [17 + r * Math.cos((deg - 90) * Math.PI / 180), 17 + r * Math.sin((deg - 90) * Math.PI / 180)];
+    const [x0, y0] = polar(a0, 12), [x1, y1] = polar(aN, 12), [px, py] = polar(aN, 8);
+    const large = (aN - a0) > 180 ? 1 : 0;
+    const arc = val > 0.02 ? `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} A 12 12 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="#38D9FF" stroke-width="2" stroke-linecap="round"/>` : "";
+    return `<div class="knob-item" data-param="${id}" title="${id}">
+      <svg width="34" height="32" viewBox="0 0 34 34" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="17" cy="17" r="12" fill="none" stroke="#28303D" stroke-width="2"/>
+        ${arc}
+        <circle cx="17" cy="17" r="8.5" fill="#232933" stroke="rgba(228,234,243,0.22)"/>
+        <line x1="17" y1="17" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="#F2F6FC" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <div class="knob-lbl">${label}</div>
+    </div>`;
+  }
+
+  function renderStageKnobs() {
+    for (const [elId, list] of Object.entries(stageKnobs)) {
+      document.getElementById(elId).innerHTML = list.map(([id, lbl, val]) => miniKnob(id, lbl, val)).join("");
+    }
+  }
+  renderStageKnobs();
+
+  document.getElementById("fxRackGrid").addEventListener("click", ev => {
+    const k = ev.target.closest(".knob-item");
+    if (!k) return;
+    const pid = k.dataset.param;
+    for (const list of Object.values(stageKnobs)) {
+      const hit = list.find(item => item[0] === pid);
+      if (hit) {
+        hit[2] = (hit[2] + 0.15) > 1.0 ? 0.05 : hit[2] + 0.15;
+        renderStageKnobs();
+        setFxSeg(Math.round(hit[2] * 100).toString().padStart(4, "0"));
+        break;
+      }
+    }
+  });
+
+  document.querySelectorAll(".stage-led").forEach(led => {
+    led.addEventListener("click", () => {
+      const off = led.classList.toggle("off");
+      led.closest(".stage-card").classList.toggle("bypassed", off);
+    });
+  });
+
+  document.querySelectorAll(".pad-mini").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.id === "stutterTrigBtn") btn.classList.toggle("stutter-on");
+      else btn.classList.toggle("on");
+    });
+  });
+})();
+</script>
+</body>
+</html>
