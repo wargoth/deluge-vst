@@ -127,7 +127,10 @@ TEST_CASE("RtNoAllocTest: zero allocations/deallocations across Sound + GlobalEf
 				ctx->reverb.setModel(kAllReverbs[(static_cast<std::size_t>(step) / 8) % kAllReverbs.size()]);
 			}
 
-			// Render VstSound
+			// Render VstSound (with synced arp tick forward while transport is playing)
+			ctx->transport.isPlaying = true;
+			sound->doTickForwardForArp(ms, static_cast<uint32_t>(step * 24));
+			sound->reassessRenderSkippingStatus(ms->addSoundFlags());
 			std::fill(ctx->renderingMemory.begin(), ctx->renderingMemory.end(), StereoSample{0, 0});
 			std::fill(ctx->reverbMemory.begin(), ctx->reverbMemory.end(), 0);
 			auto outSpan = std::span<StereoSample>(ctx->renderingMemory.data(), kBlockSize);

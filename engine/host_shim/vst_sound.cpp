@@ -1,5 +1,6 @@
 #include "host_shim/vst_sound.h"
 #include "model/model_stack.h"
+#include "modulation/params/param_set.h"
 #include "util/misc.h"
 #include <cstring>
 
@@ -85,6 +86,47 @@ void VstSound::noteOff(ModelStackWithThreeMainThings* modelStack, int32_t noteCo
 
 void VstSound::allNotesOff(ModelStackWithThreeMainThings* modelStack) {
 	Sound::allNotesOff(modelStack, &arpeggiator);
+}
+
+int32_t VstSound::doTickForwardForArp(ModelStackWithThreeMainThings* modelStack, uint32_t currentPos) {
+	if (modelStack == nullptr) {
+		return 2147483647;
+	}
+
+	auto* paramManager = static_cast<ParamManagerForTimeline*>(modelStack->paramManager);
+	if (paramManager != nullptr) {
+		arpSettings.updateParamsFromUnpatchedParamSet(paramManager->getUnpatchedParamSet());
+	}
+	if (arpSettings.syncLevel > MAX_SYNC_LEVEL) {
+		arpSettings.syncLevel = static_cast<SyncLevel>(MAX_SYNC_LEVEL);
+	}
+
+	ArpReturnInstruction instruction;
+	const int32_t ticksTilNextArpEvent = arpeggiator.doTickForward(&arpSettings, &instruction, currentPos, false);
+
+	ModelStackWithSoundFlags* modelStackWithSoundFlags = modelStack->addSoundFlags();
+
+	bool atLeastOneOff = false;
+	for (uint32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; ++n) {
+		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
+			break;
+		}
+		atLeastOneOff = true;
+		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
+	}
+	for (uint32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; ++n) {
+		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
+			break;
+		}
+		atLeastOneOff = true;
+		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
+	}
+	if (atLeastOneOff) {
+		invertReversed = false;
+	}
+	process_postarp_notes(modelStackWithSoundFlags, &arpSettings, instruction);
+
+	return ticksTilNextArpEvent;
 }
 
 } // namespace deluge::vst

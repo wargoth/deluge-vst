@@ -909,7 +909,13 @@ void SynthParamBridge::applyDirtyParamsToEngine(VstSound& sound, ParamManagerFor
 			sound.resyncGlobalLFOs();
 		}
 		else if (id == "arp_bypass") {
-			arpBypassOut = (intVal != 0);
+			const bool nextBypass = (intVal != 0);
+			if (nextBypass != arpBypassOut) {
+				arpBypassOut = nextBypass;
+				ModelStackStorage msStorage;
+				auto* ms = setupModelStackWithThreeMainThingsButNoNoteRow(msStorage.raw(), &song, &sound, nullptr, &pm);
+				sound.reassessRenderSkippingStatus(ms->addSoundFlags());
+			}
 		}
 		else if (id == "arp_mode") {
 			sound.arpSettings.mode = (intVal != 0) ? ArpMode::ARP : ArpMode::OFF;

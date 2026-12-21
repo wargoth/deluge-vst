@@ -16,6 +16,7 @@
 #include <iostream>
 #include <juce_events/juce_events.h>
 #include <numbers>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -1041,5 +1042,531 @@ TEST_CASE("SynthGoldenAndStateTest: embedded wavetable & sample DVST v2 lifecycl
 		const auto out = renderBlocks(pReload, noteOn, 16, 64, 12, 60);
 		REQUIRE(computeRms(out) > 0.005);
 		pReload.releaseResources();
+	}
+}
+
+TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, bypass, stopped transport, and 0 RT alloc",
+          "[ws4][synth][arp]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+
+	struct TestPlayHead final : juce::AudioPlayHead {
+		double bpm{120.0};
+		double ppq{0.0};
+		bool playing{false};
+		juce::Optional<PositionInfo> getPosition() const override {
+			PositionInfo info;
+			info.setBpm(bpm);
+			info.setPpqPosition(ppq);
+			info.setIsPlaying(playing);
+			return info;
+		}
+		void advance(int numSamples, double sampleRate) noexcept {
+			if (playing && sampleRate > 0.0 && bpm > 0.0) {
+				ppq += (static_cast<double>(numSamples) / sampleRate) * (bpm / 60.0);
+			}
+		}
+	};
+
+	auto setChoice = [](deluge::vst::SynthProcessor& p, const char* id, int choiceIdx) {
+		auto* param = p.getApvts().getParameter(id);
+		REQUIRE(param != nullptr);
+		param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(choiceIdx)));
+	};
+	auto setNorm = [](deluge::vst::SynthProcessor& p, const char* id, float normVal) {
+		auto* param = p.getApvts().getParameter(id);
+		REQUIRE(param != nullptr);
+		param->setValueNotifyingHost(normVal);
+	};
+
+	// Count step transitions by tracking when active voice count or arp step index advances,
+	// and measure first active audio block + RMS across a rendered window.
+	struct ArpRunResult {
+		double rms{0.0};
+		float peak{0.0f};
+		int maxStepIdx{-1};
+		int stepAdvances{0};
+		int firstVoiceBlock{-1};
+	};
+
+	auto runSyncedArp = [&](double bpm, int syncLevelChoice, bool isPlaying, bool arpBypass, float noteProb,
+	                        double startPpq, int numBlocks, int blockSize, bool checkRtNoAlloc,
+	                        bool singleNoteOnly = false) -> ArpRunResult {
+		deluge::vst::SynthProcessor p;
+		TestPlayHead ph;
+		ph.bpm = bpm;
+		ph.ppq = startPpq;
+		ph.playing = isPlaying;
+		p.setPlayHead(&ph);
+		p.prepareToPlay(44100.0, blockSize);
+
+		setChoice(p, "arp_mode", 1);          // Arp
+		setChoice(p, "arp_sync", syncLevelChoice);
+		setChoice(p, "arp_bypass", arpBypass ? 1 : 0);
+		setNorm(p, "arp_note_prob", noteProb);
+		setNorm(p, "arp_gate", 0.3f);
+		setNorm(p, "arp_sequence_length", 0.5f); // >0 so getArpStepIndex() tracks sequence step advances
+
+		std::vector<float> audioOut;
+		audioOut.reserve(static_cast<std::size_t>(numBlocks * blockSize * 2));
+		juce::AudioBuffer<float> audio(2, blockSize);
+
+		if (checkRtNoAlloc) {
+			deluge::vst::resetRtAllocViolationCounts();
+		}
+		ArpRunResult res;
+		{
+			std::optional<deluge::vst::RtAllocGuard> rtGuard;
+			if (checkRtNoAlloc) {
+				rtGuard.emplace();
+			}
+			int prevStep = -1;
+			for (int b = 0; b < numBlocks; ++b) {
+				audio.clear();
+				juce::MidiBuffer midi;
+				if (b == 0) {
+					midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+					if (!singleNoteOnly) {
+						midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+						midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<uint8_t>(110)), 0);
+					}
+				}
+				p.processBlock(audio, midi);
+				ph.advance(blockSize, 44100.0);
+
+				if (res.firstVoiceBlock < 0 && p.getActiveVoiceCount() > 0) {
+					res.firstVoiceBlock = b;
+				}
+				const int step = p.getArpStepIndex();
+				res.maxStepIdx = std::max(res.maxStepIdx, step);
+				if (prevStep >= 0 && step != prevStep) {
+					++res.stepAdvances;
+				}
+				prevStep = step;
+
+				const float* l = audio.getReadPointer(0);
+				const float* r = audio.getReadPointer(1);
+				for (int i = 0; i < blockSize; ++i) {
+					res.peak = std::max(res.peak, std::max(std::abs(l[i]), std::abs(r[i])));
+					audioOut.push_back(l[i]);
+					audioOut.push_back(r[i]);
+				}
+			}
+			// Also test noteOff cleanly inside guard
+			juce::MidiBuffer offMidi;
+			offMidi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+			if (!singleNoteOnly) {
+				offMidi.addEvent(juce::MidiMessage::noteOff(1, 64), 0);
+				offMidi.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+			}
+			audio.clear();
+			p.processBlock(audio, offMidi);
+		}
+		if (checkRtNoAlloc) {
+			REQUIRE(deluge::vst::getRtAllocViolationCount() == 0);
+			REQUIRE(deluge::vst::getRtDeallocViolationCount() == 0);
+		}
+
+		res.rms = computeRms(audioOut);
+		p.releaseResources();
+		return res;
+	};
+
+	// 1. Synced ARP (1/16, syncLevel = 5) with DAW transport playing produces non-zero audio,
+	//    advances multiple steps, and incurs zero RT allocations/deallocations.
+	const auto playing120 = runSyncedArp(120.0, 5, true, false, 1.0f, 0.0, 350, 64, true);
+	REQUIRE(playing120.rms > 0.005);
+	REQUIRE(playing120.peak > 0.01f);
+	REQUIRE(playing120.firstVoiceBlock >= 0);
+	REQUIRE(playing120.firstVoiceBlock <= 4); // BlockResampler has 1 chunk latency; note triggers immediately on beat 0
+	REQUIRE(playing120.stepAdvances >= 2);
+
+	// 2. Synced ARP starting slightly off-grid (mid-step PPQ) triggers cleanly on next tick grid boundary
+	//    and advances steps over ~0.5 seconds.
+	const auto midGrid = runSyncedArp(120.0, 5, true, false, 1.0f, 0.05, 350, 64, false);
+	REQUIRE(midGrid.rms > 0.005);
+	REQUIRE(midGrid.stepAdvances >= 2);
+
+	// 3. BPM scaling: at 180 BPM vs 120 BPM (same duration ~0.5s), 180 BPM advances ~1.5x more steps.
+	const auto playing180 = runSyncedArp(180.0, 5, true, false, 1.0f, 0.0, 350, 64, false);
+	REQUIRE(playing180.rms > 0.005);
+	REQUIRE(playing180.stepAdvances > playing120.stepAdvances);
+
+	// 4. Live noteOn while transport is playing mid-step (1 note held): starts sounding by next step boundary
+	//    and repeats steps cleanly.
+	{
+		const auto singleNote = runSyncedArp(120.0, 5, true, false, 1.0f, 0.01, 200, 64, false, true);
+		REQUIRE(singleNote.rms > 0.005);
+	}
+
+	// 5. arp_note_prob = 0 still produces silence even when synced + playing
+	const auto probZero = runSyncedArp(120.0, 5, true, false, 0.0f, 0.0, 128, 64, false);
+	REQUIRE(probZero.rms < 1e-6);
+
+	// 6. arp_bypass = true with synced ARP plays held notes directly (non-zero audio, no arp step advances)
+	const auto bypassed = runSyncedArp(120.0, 5, true, true, 1.0f, 0.0, 64, 64, false);
+	REQUIRE(bypassed.rms > 0.005);
+	REQUIRE(bypassed.stepAdvances == 0);
+
+	// 7. Free time (syncLevel = 0) while transport is playing also produces audio
+	const auto freeTime = runSyncedArp(120.0, 0, true, false, 1.0f, 0.0, 200, 64, false);
+	REQUIRE(freeTime.rms > 0.005);
+
+	// 8. Transport stopped (isPlaying = false) with syncLevel != 0 falls back to free-running rate and produces audio
+	const auto stoppedFallback = runSyncedArp(120.0, 5, false, false, 1.0f, 0.0, 200, 64, false);
+	REQUIRE(stoppedFallback.rms > 0.005);
+
+	// 9. High-BPM multi-tick step coverage: at 600 BPM with syncLevel = 9 (SYNC_LEVEL_256TH, ticksPerPeriod = 3),
+	//    1 internal 64-sample chunk advances ~1.3932 ticks so tickNow skips ~30% of integer ticks (and grid multiples of 3).
+	//    Over 32 blocks * 64 = 2048 samples (~0.4644 beats = 44.58 ticks -> ticks 0..43), triggers occur at
+	//    0, 3, 6, ..., 42 (15 triggers -> 14 step advances), which would miss steps if only tickNow were evaluated.
+	const auto highBpm = runSyncedArp(600.0, 9, true, false, 1.0f, 0.0, 32, 64, false);
+	REQUIRE(highBpm.rms > 0.005);
+	REQUIRE(highBpm.stepAdvances == 14);
+
+	// 10. Regression: transport stop at PPQ ~0.20 -> restart at PPQ 0.00 (<= 0.25 beat jump) must snap
+	//     chunkPpqAccumulator_ back to 0.00 and trigger beat-0 immediately (firstVoiceBlock <= 4).
+	{
+		deluge::vst::SynthProcessor p;
+		TestPlayHead ph;
+		ph.bpm = 120.0;
+		ph.ppq = 0.0;
+		ph.playing = true;
+		p.setPlayHead(&ph);
+		p.prepareToPlay(44100.0, 64);
+
+		setChoice(p, "arp_mode", 1); // Arp
+		setChoice(p, "arp_sync", 5); // 1/16 (0.25 beats = 24 ticks)
+		setNorm(p, "arp_note_prob", 1.0f);
+		setNorm(p, "arp_gate", 0.3f);
+		setNorm(p, "arp_sequence_length", 0.5f);
+
+		juce::AudioBuffer<float> audio(2, 64);
+		juce::MidiBuffer emptyMidi;
+		// Advance 70 blocks (~0.203 beats, tick 19) while playing, then stop transport.
+		for (int b = 0; b < 70; ++b) {
+			p.processBlock(audio, emptyMidi);
+			ph.advance(64, 44100.0);
+		}
+		ph.playing = false;
+		p.processBlock(audio, emptyMidi);
+
+		// Restart transport at PPQ 0.00 with noteOn on beat 0.
+		ph.ppq = 0.0;
+		ph.playing = true;
+		int firstVoiceBlock = -1;
+		for (int b = 0; b < 8; ++b) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (b == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+			}
+			p.processBlock(audio, midi);
+			ph.advance(64, 44100.0);
+			if (firstVoiceBlock < 0 && p.getActiveVoiceCount() > 0) {
+				firstVoiceBlock = b;
+			}
+		}
+		REQUIRE(firstVoiceBlock >= 0);
+		REQUIRE(firstVoiceBlock <= 4);
+		p.releaseResources();
+	}
+
+	// 11. Regression: short loop / backward PPQ jump (<= 0.25 beats, e.g. 0.24 -> 0.00) while playing
+	//     resyncs chunkPpqAccumulator_ and keeps advancing arp steps cleanly.
+	{
+		deluge::vst::SynthProcessor p;
+		TestPlayHead ph;
+		ph.bpm = 120.0;
+		ph.ppq = 0.0;
+		ph.playing = true;
+		p.setPlayHead(&ph);
+		p.prepareToPlay(44100.0, 64);
+
+		setChoice(p, "arp_mode", 1);
+		setChoice(p, "arp_sync", 5); // 1/16 (0.25 beats)
+		setNorm(p, "arp_note_prob", 1.0f);
+		setNorm(p, "arp_gate", 0.3f);
+		setNorm(p, "arp_sequence_length", 0.5f);
+
+		juce::AudioBuffer<float> audio(2, 64);
+		int prevStep = -1;
+		// Advance ~83 blocks * 64 samples @ 120 BPM ~= 0.2409 beats (just under 0.25)
+		for (int b = 0; b < 83; ++b) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (b == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<uint8_t>(110)), 0);
+			}
+			p.processBlock(audio, midi);
+			ph.advance(64, 44100.0);
+			prevStep = p.getArpStepIndex();
+		}
+		REQUIRE(ph.ppq >= 0.23);
+		REQUIRE(ph.ppq <= 0.25);
+
+		// Loop back to PPQ 0.00 while staying playing=true (backward jump <= 0.25 beats).
+		ph.ppq = 0.0;
+		int stepAdvancesAfterLoop = 0;
+		int firstVoiceAfterLoop = -1;
+		for (int b = 0; b < 350; ++b) {
+			audio.clear();
+			juce::MidiBuffer emptyMidi;
+			p.processBlock(audio, emptyMidi);
+			ph.advance(64, 44100.0);
+			if (firstVoiceAfterLoop < 0 && p.getActiveVoiceCount() > 0) {
+				firstVoiceAfterLoop = b;
+			}
+			const int step = p.getArpStepIndex();
+			if (prevStep >= 0 && step != prevStep) {
+				++stepAdvancesAfterLoop;
+			}
+			prevStep = step;
+		}
+		REQUIRE(firstVoiceAfterLoop >= 0);
+		REQUIRE(firstVoiceAfterLoop <= 4);
+		REQUIRE(stepAdvancesAfterLoop >= 2);
+		p.releaseResources();
+	}
+
+	// 12. Regression: steady-state 48000 Hz with non-power-of-two block size (137 samples)
+	//     produces smooth advancing synced arp steps with no double-firing or stalled ticks.
+	{
+		deluge::vst::SynthProcessor p;
+		TestPlayHead ph;
+		ph.bpm = 120.0;
+		ph.ppq = 0.0;
+		ph.playing = true;
+		p.setPlayHead(&ph);
+		constexpr double kSampleRate48k = 48000.0;
+		constexpr int kOddBlockSize = 137;
+		p.prepareToPlay(kSampleRate48k, kOddBlockSize);
+
+		setChoice(p, "arp_mode", 1);
+		setChoice(p, "arp_sync", 5); // 1/16 = 0.25 beats (8 steps/sec @ 120 BPM -> 4 steps in 0.5s)
+		setNorm(p, "arp_note_prob", 1.0f);
+		setNorm(p, "arp_gate", 0.3f);
+		setNorm(p, "arp_sequence_length", 0.5f);
+
+		// 360 blocks * 137 samples = 49,320 samples (1.0275 s @ 48 kHz ~= 2.055 beats -> 9 triggers: 0, 0.25, ..., 2.00)
+		// Sequence length 0.5 cycles over 8 steps, so 48 kHz steady-state must advance smoothly with >= 4 step advances.
+		constexpr int kNumBlocks = 360;
+		std::vector<float> audioOut;
+		audioOut.reserve(static_cast<std::size_t>(kNumBlocks * kOddBlockSize * 2));
+		juce::AudioBuffer<float> audio(2, kOddBlockSize);
+
+		int prevStep = -1;
+		int stepAdvances = 0;
+		int firstVoiceBlock = -1;
+		for (int b = 0; b < kNumBlocks; ++b) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (b == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<uint8_t>(110)), 0);
+			}
+			p.processBlock(audio, midi);
+			ph.advance(kOddBlockSize, kSampleRate48k);
+			if (firstVoiceBlock < 0 && p.getActiveVoiceCount() > 0) {
+				firstVoiceBlock = b;
+			}
+			const int step = p.getArpStepIndex();
+			if (prevStep >= 0 && step != prevStep) {
+				++stepAdvances;
+			}
+			prevStep = step;
+			const float* l = audio.getReadPointer(0);
+			const float* r = audio.getReadPointer(1);
+			for (int i = 0; i < kOddBlockSize; ++i) {
+				audioOut.push_back(l[i]);
+				audioOut.push_back(r[i]);
+			}
+		}
+		REQUIRE(computeRms(audioOut) > 0.005);
+		REQUIRE(firstVoiceBlock >= 0);
+		REQUIRE(firstVoiceBlock <= 4);
+		REQUIRE(stepAdvances >= 4);
+		REQUIRE(stepAdvances <= 8);
+		p.releaseResources();
+	}
+
+	// 13. Official-firmware (<firmwareVersion>3.1.0</firmwareVersion>, <arpeggiator mode="up" syncLevel="6">)
+	//     and arp_bypass true -> false while holding a note after the bypassed voice finishes (skippingRendering == true)
+	//     both render audio and advance arp steps cleanly.
+	{
+		const char* officialArpXml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="3.1.0" earliestCompatibleFirmware="3.0.0" polyphonic="poly" mode="subtractive">
+  <osc1 type="saw" volume="0x7FFFFFFF"/>
+  <osc2 type="square" volume="0x00000000"/>
+  <defaultParams
+    arpeggiatorRate="0x00000000"
+    arpeggiatorGate="0x20000000"
+    volume="0x7FFFFFFF"
+    oscAVolume="0x7FFFFFFF"
+    oscBVolume="0x80000000">
+    <envelope1 attack="0x80000000" decay="0x80000000" sustain="0x80000000" release="0x80000000"/>
+    <patchCables>
+      <patchCable source="velocity" destination="volume" polarity="bipolar" amount="0x3FFFFFE8"/>
+    </patchCables>
+  </defaultParams>
+  <arpeggiator mode="up" syncLevel="6" numOctaves="1"/>
+</sound>)xml";
+
+		deluge::vst::SynthProcessor p;
+		TestPlayHead ph;
+		ph.bpm = 120.0;
+		ph.ppq = 0.0;
+		ph.playing = true;
+		p.setPlayHead(&ph);
+		REQUIRE(p.loadDelugeXmlPreset(officialArpXml, "Desert Fever Fixture") == Error::NONE);
+		p.prepareToPlay(44100.0, 64);
+
+		// Verify official firmware parsing set arp_mode=Arp (1) and syncLevel=6 -> internal 5 (1/16)
+		REQUIRE(p.getApvts().getRawParameterValue("arp_mode")->load() > 0.5f);
+		REQUIRE(static_cast<int>(std::llround(p.getApvts().getRawParameterValue("arp_sync")->load())) == 5);
+		setNorm(p, "arp_sequence_length", 0.5f);
+
+		// Start with arp_bypass = true while holding notes, and render until the fast-decay bypassed voices finish
+		// (activeVoiceCount == 0) plus extra blocks so Sound enters skippingRendering == true.
+		setChoice(p, "arp_bypass", 1);
+		juce::AudioBuffer<float> audio(2, 64);
+		int sawActiveWhileBypassed = 0;
+		int idleBlocksAfterVoiceFinish = 0;
+		for (int b = 0; b < 400; ++b) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (b == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+			}
+			p.processBlock(audio, midi);
+			ph.advance(64, 44100.0);
+			if (p.getActiveVoiceCount() > 0) {
+				++sawActiveWhileBypassed;
+			}
+			else if (sawActiveWhileBypassed > 0) {
+				++idleBlocksAfterVoiceFinish;
+				if (idleBlocksAfterVoiceFinish >= 16) {
+					break;
+				}
+			}
+		}
+		REQUIRE(sawActiveWhileBypassed > 0);
+		REQUIRE(idleBlocksAfterVoiceFinish >= 16);
+		REQUIRE(p.getActiveVoiceCount() == 0);
+
+		// Now toggle arp_bypass -> false while notes remain held; synced arp resumes immediately (even on beat/tick
+		// boundaries and even with free-running arp_sync == 0), renders audio, and advances multiple steps.
+		setChoice(p, "arp_bypass", 0);
+		std::vector<float> postBypassAudio;
+		postBypassAudio.reserve(350 * 64 * 2);
+		int prevStep = p.getArpStepIndex();
+		int stepAdvances = 0;
+		int firstWakeVoiceBlock = -1;
+		for (int b = 0; b < 350; ++b) {
+			audio.clear();
+			juce::MidiBuffer emptyMidi;
+			p.processBlock(audio, emptyMidi);
+			ph.advance(64, 44100.0);
+			if (firstWakeVoiceBlock < 0 && p.getActiveVoiceCount() > 0) {
+				firstWakeVoiceBlock = b;
+			}
+			const int step = p.getArpStepIndex();
+			if (prevStep >= 0 && step != prevStep) {
+				++stepAdvances;
+			}
+			prevStep = step;
+			const float* l = audio.getReadPointer(0);
+			const float* r = audio.getReadPointer(1);
+			for (int i = 0; i < 64; ++i) {
+				postBypassAudio.push_back(l[i]);
+				postBypassAudio.push_back(r[i]);
+			}
+		}
+		REQUIRE(firstWakeVoiceBlock >= 0);
+		REQUIRE(computeRms(postBypassAudio) > 0.005);
+		REQUIRE(stepAdvances >= 2);
+		p.releaseResources();
+	}
+
+	// 14. Regression (free-running arp): arp_bypass true -> false while holding a note after the bypassed voice
+	//     finishes (skippingRendering == true) must wake Sound immediately via reassessRenderSkippingStatus.
+	{
+		const char* freeArpXml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="3.1.0" earliestCompatibleFirmware="3.0.0" polyphonic="poly" mode="subtractive">
+  <osc1 type="saw" volume="0x7FFFFFFF"/>
+  <osc2 type="square" volume="0x00000000"/>
+  <defaultParams
+    arpeggiatorRate="0x20000000"
+    arpeggiatorGate="0x20000000"
+    volume="0x7FFFFFFF"
+    oscAVolume="0x7FFFFFFF"
+    oscBVolume="0x80000000">
+    <envelope1 attack="0x80000000" decay="0x80000000" sustain="0x80000000" release="0x80000000"/>
+    <patchCables>
+      <patchCable source="velocity" destination="volume" polarity="bipolar" amount="0x3FFFFFE8"/>
+    </patchCables>
+  </defaultParams>
+  <arpeggiator mode="up" syncLevel="0" numOctaves="1"/>
+</sound>)xml";
+
+		deluge::vst::SynthProcessor p;
+		p.loadDelugeXmlPreset(freeArpXml, "Free Arp Bypass Fixture");
+		p.prepareToPlay(44100.0, 64);
+		setNorm(p, "arp_sequence_length", 0.5f);
+		setChoice(p, "arp_bypass", 1);
+
+		juce::AudioBuffer<float> audio(2, 64);
+		int sawActiveWhileBypassed = 0;
+		int idleBlocksAfterVoiceFinish = 0;
+		for (int b = 0; b < 400; ++b) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (b == 0) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+			}
+			p.processBlock(audio, midi);
+			if (p.getActiveVoiceCount() > 0) {
+				++sawActiveWhileBypassed;
+			}
+			else if (sawActiveWhileBypassed > 0) {
+				++idleBlocksAfterVoiceFinish;
+				if (idleBlocksAfterVoiceFinish >= 16) {
+					break;
+				}
+			}
+		}
+		REQUIRE(sawActiveWhileBypassed > 0);
+		REQUIRE(idleBlocksAfterVoiceFinish >= 16);
+		REQUIRE(p.getActiveVoiceCount() == 0);
+
+		setChoice(p, "arp_bypass", 0);
+		std::vector<float> postBypassAudio;
+		postBypassAudio.reserve(350 * 64 * 2);
+		int prevStep = p.getArpStepIndex();
+		int stepAdvances = 0;
+		for (int b = 0; b < 350; ++b) {
+			audio.clear();
+			juce::MidiBuffer emptyMidi;
+			p.processBlock(audio, emptyMidi);
+			const int step = p.getArpStepIndex();
+			if (prevStep >= 0 && step != prevStep) {
+				++stepAdvances;
+			}
+			prevStep = step;
+			const float* l = audio.getReadPointer(0);
+			const float* r = audio.getReadPointer(1);
+			for (int i = 0; i < 64; ++i) {
+				postBypassAudio.push_back(l[i]);
+				postBypassAudio.push_back(r[i]);
+			}
+		}
+		REQUIRE(computeRms(postBypassAudio) > 0.005);
+		REQUIRE(stepAdvances >= 2);
+		p.releaseResources();
 	}
 }

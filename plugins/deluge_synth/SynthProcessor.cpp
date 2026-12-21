@@ -304,7 +304,9 @@ void SynthProcessor::releaseResources() {
 		b.reset();
 	}
 	sustainPedalDown_.fill(false);
+	wasTransportPlaying_ = false;
 	lastSidechainSyncStep_ = -1;
+	lastArpSyncTick_ = -1;
 	chunkPpqAccumulator_ = 0.0;
 	hasConsumedSideChainHit_ = false;
 	lastConsumedSideChainHitTime_ = 0;
@@ -332,13 +334,28 @@ void SynthProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
 	// Update transport sync
 	TransportSync::syncFromPlayHead(getPlayHead(), ctx_->transport);
 	if (ctx_->transport.isPlaying) {
-		if (std::abs(ctx_->transport.ppqPosition - chunkPpqAccumulator_) > 0.25) {
-			chunkPpqAccumulator_ = ctx_->transport.ppqPosition;
+		const double ppq = ctx_->transport.ppqPosition;
+		// Allow for normal BlockResampler 64-sample internal chunking / resampler framing lead (up to ~256 internal
+		// samples) so steady-state callbacks at 48 kHz or odd block sizes never look like a backward seek, while capping
+		// well below a 1/16-note loop (0.25 beats) even at large host buffer sizes.
+		const double chunkLeadPpq =
+		    (256.0 / BlockResampler::kInternalSampleRate) * (ctx_->transport.bpm / 60.0);
+		const double resamplerJitterTolerancePpq = std::clamp(chunkLeadPpq, 0.02, 0.12);
+		const bool accumulatorInvalid = !std::isfinite(chunkPpqAccumulator_);
+		const bool transportStarted = !wasTransportPlaying_;
+		const bool jumpedBackward = (ppq + resamplerJitterTolerancePpq) < chunkPpqAccumulator_;
+		const bool jumpedForward = (ppq - chunkPpqAccumulator_) > 0.25;
+		if (accumulatorInvalid || transportStarted || jumpedBackward || jumpedForward) {
+			chunkPpqAccumulator_ = ppq;
 			lastSidechainSyncStep_ = -1;
+			lastArpSyncTick_ = -1;
 		}
+		wasTransportPlaying_ = true;
 	}
 	else {
+		wasTransportPlaying_ = false;
 		lastSidechainSyncStep_ = -1;
+		lastArpSyncTick_ = -1;
 	}
 
 	// Convert JUCE MidiBuffer into stack/pre-reserved TimedMidiEvent list (zero RT allocations)
@@ -464,6 +481,36 @@ void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
 	std::fill_n(ctx_->renderingMemory.begin(), n, StereoSample{0, 0});
 	std::fill_n(ctx_->reverbMemory.begin(), n, 0);
 
+	// 1b. Advance synced arpeggiator across internal 96-PPQN ticks covered by this chunk
+	const double chunkEndPpq =
+	    ctx_->transport.isPlaying
+	        ? (chunkPpqAccumulator_
+	           + (static_cast<double>(n) / BlockResampler::kInternalSampleRate) * (ctx_->transport.bpm / 60.0))
+	        : chunkPpqAccumulator_;
+	if (ctx_->transport.isPlaying && sound_->arpSettings.mode != ArpMode::OFF
+	    && sound_->arpSettings.syncLevel != SYNC_LEVEL_NONE) {
+		const int64_t tickNow = static_cast<int64_t>(chunkPpqAccumulator_ * 96.0);
+		const int64_t nextChunkTick = static_cast<int64_t>(chunkEndPpq * 96.0);
+		// Include tickNow when we haven't processed it yet (or jumped), and every new integer tick up to nextChunkTick - 1
+		// (or at least tickNow itself if the chunk stays inside the same fractional tick).
+		const int64_t startTick = (lastArpSyncTick_ < 0 || tickNow != lastArpSyncTick_) ? tickNow : (lastArpSyncTick_ + 1);
+		const int64_t endTick = std::max(tickNow, nextChunkTick - 1);
+		bool anyTickRan = false;
+		for (int64_t tick = startTick; tick <= endTick; ++tick) {
+			if (sound_->arpeggiator.hasAnyInputNotesActive()) {
+				sound_->doTickForwardForArp(ms, static_cast<uint32_t>(tick));
+				anyTickRan = true;
+			}
+			lastArpSyncTick_ = tick;
+		}
+		if (anyTickRan) {
+			sound_->reassessRenderSkippingStatus(ms->addSoundFlags());
+		}
+	}
+	else {
+		lastArpSyncTick_ = -1;
+	}
+
 	// 2. Render Sound
 	int32_t sideChainHitPending = 0;
 	if (sound_->sideChainSendLevel > 0) {
@@ -507,8 +554,7 @@ void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
 	ctx_->reverb.setPanLevels(revAmpL, revAmpR);
 	ctx_->reverb.process(std::span<int32_t>(ctx_->reverbMemory.data(), n), renderSpan);
 	if (ctx_->transport.isPlaying) {
-		chunkPpqAccumulator_ +=
-		    (static_cast<double>(n) / BlockResampler::kInternalSampleRate) * (ctx_->transport.bpm / 60.0);
+		chunkPpqAccumulator_ = chunkEndPpq;
 	}
 	ctx_->audioSampleTimer += static_cast<uint32_t>(n);
 
@@ -804,7 +850,9 @@ void SynthProcessor::applySnapshotToLiveEngine(ParsedPatchState& snap) {
 		arpBypass_ = false;
 	}
 	stutterTrigger_ = false;
+	wasTransportPlaying_ = false;
 	lastSidechainSyncStep_ = -1;
+	lastArpSyncTick_ = -1;
 	hasConsumedSideChainHit_ = false;
 	lastConsumedSideChainHitTime_ = 0;
 

@@ -26,6 +26,7 @@ public:
 	            int32_t velocity = 64, int32_t fromMIDIChannel = 16);
 	void noteOff(ModelStackWithThreeMainThings* modelStack, int32_t noteCode);
 	void allNotesOff(ModelStackWithThreeMainThings* modelStack);
+	int32_t doTickForwardForArp(ModelStackWithThreeMainThings* modelStack, uint32_t currentPos);
 	void clearModFXState() { clearModFXMemory(); }
 	void rearrangeArpPattern() {
 		if (arpeggiator.notes.getNumElements() > 0) {
