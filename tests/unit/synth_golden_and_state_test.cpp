@@ -1171,7 +1171,7 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		return res;
 	};
 
-	// 1. Synced ARP (1/16, syncLevel = 5) with DAW transport playing produces non-zero audio,
+	// 1. Synced ARP (1/8, syncLevel = 5) with DAW transport playing produces non-zero audio,
 	//    advances multiple steps, and incurs zero RT allocations/deallocations.
 	const auto playing120 = runSyncedArp(120.0, 5, true, false, 1.0f, 0.0, 350, 64, true);
 	REQUIRE(playing120.rms > 0.005);
@@ -1235,7 +1235,7 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		p.prepareToPlay(44100.0, 64);
 
 		setChoice(p, "arp_mode", 1); // Arp
-		setChoice(p, "arp_sync", 5); // 1/16 (0.25 beats = 24 ticks)
+		setChoice(p, "arp_sync", 5); // 1/8 (0.5 beats = 48 ticks)
 		setNorm(p, "arp_note_prob", 1.0f);
 		setNorm(p, "arp_gate", 0.3f);
 		setNorm(p, "arp_sequence_length", 0.5f);
@@ -1284,7 +1284,7 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		p.prepareToPlay(44100.0, 64);
 
 		setChoice(p, "arp_mode", 1);
-		setChoice(p, "arp_sync", 5); // 1/16 (0.25 beats)
+		setChoice(p, "arp_sync", 5); // 1/8 (0.5 beats)
 		setNorm(p, "arp_note_prob", 1.0f);
 		setNorm(p, "arp_gate", 0.3f);
 		setNorm(p, "arp_sequence_length", 0.5f);
@@ -1345,12 +1345,12 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		p.prepareToPlay(kSampleRate48k, kOddBlockSize);
 
 		setChoice(p, "arp_mode", 1);
-		setChoice(p, "arp_sync", 5); // 1/16 = 0.25 beats (8 steps/sec @ 120 BPM -> 4 steps in 0.5s)
+		setChoice(p, "arp_sync", 5); // 1/8 = 0.5 beats (4 steps/sec @ 120 BPM)
 		setNorm(p, "arp_note_prob", 1.0f);
 		setNorm(p, "arp_gate", 0.3f);
 		setNorm(p, "arp_sequence_length", 0.5f);
 
-		// 360 blocks * 137 samples = 49,320 samples (1.0275 s @ 48 kHz ~= 2.055 beats -> 9 triggers: 0, 0.25, ..., 2.00)
+		// 360 blocks * 137 samples = 49,320 samples (1.0275 s @ 48 kHz ~= 2.055 beats -> 5 triggers: 0, 0.5, ..., 2.0)
 		// Sequence length 0.5 cycles over 8 steps, so 48 kHz steady-state must advance smoothly with >= 4 step advances.
 		constexpr int kNumBlocks = 360;
 		std::vector<float> audioOut;
@@ -1424,7 +1424,7 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		REQUIRE(p.loadDelugeXmlPreset(officialArpXml, "Desert Fever Fixture") == Error::NONE);
 		p.prepareToPlay(44100.0, 64);
 
-		// Verify official firmware parsing set arp_mode=Arp (1) and syncLevel=6 -> internal 5 (1/16)
+		// Verify official firmware parsing set arp_mode=Arp (1) and syncLevel=6 -> internal 5 (1/8)
 		REQUIRE(p.getApvts().getRawParameterValue("arp_mode")->load() > 0.5f);
 		REQUIRE(static_cast<int>(std::llround(p.getApvts().getRawParameterValue("arp_sync")->load())) == 5);
 		setNorm(p, "arp_sequence_length", 0.5f);
@@ -1568,5 +1568,146 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 		REQUIRE(computeRms(postBypassAudio) > 0.005);
 		REQUIRE(stepAdvances >= 2);
 		p.releaseResources();
+	}
+}
+
+TEST_CASE("SynthGoldenAndStateTest: sync level labels, file value 7 timing, and index 9 round-trip",
+          "[ws4][synth][sync]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+
+	const juce::StringArray kExpectedLabels{
+	    "Off", "2 Bars", "Whole", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128",
+	};
+
+	auto getChoiceParam = [](deluge::vst::SynthProcessor& p, const char* id) -> juce::AudioParameterChoice* {
+		auto* param = dynamic_cast<juce::AudioParameterChoice*>(p.getApvts().getParameter(id));
+		REQUIRE(param != nullptr);
+		return param;
+	};
+	auto setChoice = [](deluge::vst::SynthProcessor& p, const char* id, int choiceIdx) {
+		auto* param = p.getApvts().getParameter(id);
+		REQUIRE(param != nullptr);
+		param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(choiceIdx)));
+	};
+	auto setNorm = [](deluge::vst::SynthProcessor& p, const char* id, float normVal) {
+		auto* param = p.getApvts().getParameter(id);
+		REQUIRE(param != nullptr);
+		param->setValueNotifyingHost(normVal);
+	};
+
+	// 1. All 4 DelugeSynth sync parameters expose the exact 10 choice strings matching Deluge tick lengths.
+	{
+		deluge::vst::SynthProcessor p;
+		for (const char* id : {"arp_sync", "lfo1_sync", "delay_sync", "sidechain_sync"}) {
+			INFO("param: " << id);
+			auto* choice = getChoiceParam(p, id);
+			REQUIRE(choice->choices.size() == kExpectedLabels.size());
+			for (int i = 0; i < kExpectedLabels.size(); ++i) {
+				INFO("index: " << i);
+				CHECK(choice->choices[i] == kExpectedLabels[i]);
+			}
+		}
+	}
+
+	// 2. File syncLevel='7' loads as arp_sync index 6, label '1/16', and steps every 0.25 beats
+	//    (32 steps in 8 beats @ 120 BPM).
+	{
+		struct FixedPlayHead final : juce::AudioPlayHead {
+			double bpm{120.0};
+			double ppq{0.0};
+			bool playing{true};
+			juce::Optional<PositionInfo> getPosition() const override {
+				PositionInfo info;
+				info.setBpm(bpm);
+				info.setPpqPosition(ppq);
+				info.setIsPlaying(playing);
+				return info;
+			}
+			void advance(int numSamples, double sampleRate) noexcept {
+				if (playing && sampleRate > 0.0 && bpm > 0.0) {
+					ppq += (static_cast<double>(numSamples) / sampleRate) * (bpm / 60.0);
+				}
+			}
+		};
+
+		const char* arpSync7Xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="4.1.4-alpha" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive">
+  <osc1 type="saw" volume="0x7FFFFFFF"/>
+  <osc2 type="square" volume="0x00000000"/>
+  <defaultParams
+    arpeggiatorRate="0x00000000"
+    arpeggiatorGate="0x20000000"
+    volume="0x7FFFFFFF"
+    oscAVolume="0x7FFFFFFF"
+    oscBVolume="0x80000000">
+    <envelope1 attack="0x80000000" decay="0x80000000" sustain="0x80000000" release="0x80000000"/>
+    <patchCables>
+      <patchCable source="velocity" destination="volume" polarity="bipolar" amount="0x3FFFFFE8"/>
+    </patchCables>
+  </defaultParams>
+  <arpeggiator mode="up" syncLevel="7" numOctaves="1"/>
+</sound>)xml";
+
+		deluge::vst::SynthProcessor p;
+		FixedPlayHead ph;
+		p.setPlayHead(&ph);
+		REQUIRE(p.loadDelugeXmlPreset(arpSync7Xml, "Arp Sync 7 Fixture") == Error::NONE);
+		p.prepareToPlay(44100.0, 64);
+
+		auto* arpSync = getChoiceParam(p, "arp_sync");
+		REQUIRE(static_cast<int>(std::llround(p.getApvts().getRawParameterValue("arp_sync")->load())) == 6);
+		CHECK(arpSync->getCurrentChoiceName() == "1/16");
+		setNorm(p, "arp_sequence_length", 0.5f);
+
+		juce::AudioBuffer<float> audio(2, 64);
+		int prevStep = -1;
+		int stepAdvances = 0;
+		bool firstBlock = true;
+		while (ph.ppq < 8.0) {
+			audio.clear();
+			juce::MidiBuffer midi;
+			if (firstBlock) {
+				midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<uint8_t>(110)), 0);
+				midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<uint8_t>(110)), 0);
+				firstBlock = false;
+			}
+			p.processBlock(audio, midi);
+			const int step = p.getArpStepIndex();
+			if (prevStep >= 0 && step != prevStep) {
+				++stepAdvances;
+			}
+			prevStep = step;
+			ph.advance(64, 44100.0);
+		}
+		// Over 8 beats at 0.25 beats/step, triggers occur at 0.00, 0.25, ..., 7.75 (32 steps; 31 advances from step 0).
+		const int stepCount = stepAdvances + 1;
+		CHECK(stepCount == 32);
+		p.releaseResources();
+	}
+
+	// 3. Save and reload arp_sync index 9 preserves index 9 (not clamped to 8), and file value 10 loads as index 9.
+	{
+		deluge::vst::SynthProcessor p;
+		p.prepareToPlay(44100.0, 64);
+		setChoice(p, "arp_sync", 9);
+
+		juce::MemoryBlock state;
+		p.getStateInformation(state);
+		p.releaseResources();
+
+		deluge::vst::SynthProcessor p2;
+		p2.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+		CHECK(static_cast<int>(std::llround(p2.getApvts().getRawParameterValue("arp_sync")->load())) == 9);
+	}
+	{
+		const char* arpSync10Xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="4.1.4-alpha" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive">
+  <osc1 type="saw" volume="0x7FFFFFFF"/>
+  <arpeggiator mode="up" syncLevel="10" numOctaves="1"/>
+</sound>)xml";
+		deluge::vst::SynthProcessor p;
+		REQUIRE(p.loadDelugeXmlPreset(arpSync10Xml, "Arp Sync 10 Fixture") == Error::NONE);
+		CHECK(static_cast<int>(std::llround(p.getApvts().getRawParameterValue("arp_sync")->load())) == 9);
 	}
 }

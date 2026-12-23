@@ -44,12 +44,8 @@ double measureSyncedDelaySpacingMs(double bpm, SyncLevel fileSyncLevel) {
 	delay.pingPong = false;
 	delay.analog = false;
 	delay.syncType = SYNC_TYPE_EVEN;
-	// File/UI sync levels map through Song::convertSyncLevelFromFileValueToInternalValue
-	// (with insideWorldTickMagnitude = 2, 1/8 note = 16th internal = 5, 1/4 note = 8th internal = 4).
-	// Wait: file value SYNC_LEVEL_8TH (4) -> internal 4 + 1 - 2 = 3 (44100 samples at 120 BPM)!
-	// Actually in Deluge, file SyncLevel 6 ("16ths" at default zoom 1, or "8ths" at zoom 2):
-	// With insideWorldTickMagnitude=2 (default): internal 5 = 11,025 samples at 120 BPM (250 ms = 1/8 note),
-	// internal 4 = 29,400 samples at 90 BPM (666.7 ms = 1/4 note).
+	// With insideWorldTickMagnitude=2 (default): internal 5 (1/8) = 11,025 samples at 120 BPM (250 ms),
+	// internal 4 (1/4) = 29,400 samples at 90 BPM (666.7 ms).
 	delay.syncLevel = static_cast<SyncLevel>(fileSyncLevel);
 
 	Delay::State state{};

@@ -476,7 +476,7 @@ TEST_CASE("FxProcessingTest: dry unity gain, THD, all FX stages, state round-tri
 		FixedPlayHead playHead;
 		fx.setPlayHead(&playHead);
 		fx.prepareToPlay(44100.0, 256);
-		setParamDenorm(fx, "sidechain_sync", 4.0f); // 1/8 note -> 0.5 beat period
+		setParamDenorm(fx, "sidechain_sync", 4.0f); // 1/4 note -> 1 beat period
 		setParamNorm(fx, "sidechain_duck", 0.0f);
 
 		juce::AudioBuffer<float> buf(2, 1024);
@@ -712,4 +712,54 @@ TEST_CASE("FxProcessingTest: 10-stage active mask telemetry, sidechainDuckGain, 
 	REQUIRE(fx.getSidechainDuckGain() == Catch::Approx(1.0f));
 	REQUIRE(fx.getCompressorGrDb() == Catch::Approx(0.0f));
 	fx.releaseResources();
+}
+
+TEST_CASE("FxProcessingTest: sync level labels and delay_sync index 9 round-trip",
+          "[ws5][fx][sync]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+
+	const juce::StringArray kExpectedLabels{
+	    "Off", "2 Bars", "Whole", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128",
+	};
+
+	// 1. Both DelugeFX sync parameters expose the exact 10 choice strings matching Deluge tick lengths.
+	{
+		deluge::vst::FxProcessor fx;
+		for (const char* id : {"delay_sync", "sidechain_sync"}) {
+			INFO("param: " << id);
+			auto* choice = dynamic_cast<juce::AudioParameterChoice*>(fx.getApvts().getParameter(id));
+			REQUIRE(choice != nullptr);
+			REQUIRE(choice->choices.size() == kExpectedLabels.size());
+			for (int i = 0; i < kExpectedLabels.size(); ++i) {
+				INFO("index: " << i);
+				CHECK(choice->choices[i] == kExpectedLabels[i]);
+			}
+		}
+	}
+
+	// 2. Save and reload delay_sync index 9 preserves index 9 (not clamped to 8).
+	{
+		deluge::vst::FxProcessor fx;
+		fx.prepareToPlay(44100.0, 64);
+		setParamDenorm(fx, "delay_sync", 9.0f);
+
+		juce::MemoryBlock state;
+		fx.getStateInformation(state);
+		fx.releaseResources();
+
+		deluge::vst::FxProcessor fx2;
+		fx2.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+		CHECK(static_cast<int>(std::llround(fx2.getApvts().getRawParameterValue("delay_sync")->load())) == 9);
+	}
+
+	// 3. File value 10 loads as delay_sync index 9.
+	{
+		const char* fxSync10Xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<globalEffectable firmwareVersion="4.1.4-alpha" earliestCompatibleFirmware="4.1.0">
+  <delay pingPong="1" analog="0" syncType="0" syncLevel="10"/>
+</globalEffectable>)xml";
+		deluge::vst::FxProcessor fx;
+		REQUIRE(fx.loadDelugeFxXmlPreset(fxSync10Xml) == Error::NONE);
+		CHECK(static_cast<int>(std::llround(fx.getApvts().getRawParameterValue("delay_sync")->load())) == 9);
+	}
 }

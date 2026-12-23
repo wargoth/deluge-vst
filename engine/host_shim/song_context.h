@@ -33,7 +33,7 @@ public:
 			return 0;
 		}
 		const int32_t fileVal = static_cast<int32_t>(internalValue) - 1 + getInputTickMagnitude();
-		return static_cast<uint32_t>(fileVal < 1 ? 1 : (fileVal > 9 ? 9 : fileVal));
+		return static_cast<uint32_t>(fileVal < 1 ? 1 : fileVal);
 	}
 
 	void backUpParamManager(void* modControllable, void* clip, void* paramManager,

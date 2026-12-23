@@ -34,7 +34,7 @@ const juce::StringArray kReverbModelChoices{"Freeverb", "Mutable", "Digital"};
 const juce::StringArray kLfoTypeChoices{"Sine", "Triangle", "Square", "Saw", "S&H", "Random Walk", "Warbler"};
 const juce::StringArray kSyncTypeChoices{"Even", "Triplet", "Dotted"};
 const juce::StringArray kSyncLevelChoices{
-    "Off", "Whole", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/256",
+    "Off", "2 Bars", "Whole", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128",
 };
 const juce::StringArray kArpModeChoices{"Off", "Arp"};
 const juce::StringArray kArpNoteModeChoices{
