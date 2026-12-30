@@ -1663,7 +1663,9 @@ TEST_CASE("SynthGoldenAndStateTest: sync level labels, file value 7 timing, and 
 		int prevStep = -1;
 		int stepAdvances = 0;
 		bool firstBlock = true;
-		while (ph.ppq < 8.0) {
+		// Stop at the last whole block before beat 8: the block that reaches past it also plays the step on it.
+		const double blockBeats = (64.0 / 44100.0) * (ph.bpm / 60.0);
+		while (ph.ppq + blockBeats <= 8.0) {
 			audio.clear();
 			juce::MidiBuffer midi;
 			if (firstBlock) {

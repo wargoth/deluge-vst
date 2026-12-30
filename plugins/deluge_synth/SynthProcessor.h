@@ -164,6 +164,9 @@ private:
 	                                  std::span<StereoSample> outAudio,
 	                                  std::span<const BlockResampler::TimedMidiEvent> chunkEvents);
 
+	[[nodiscard]] bool isArpSyncedToTransport() const noexcept;
+	/// Samples at 44.1 kHz from the current beat position to the next 96-PPQN tick, at least 1 and at most one chunk.
+	[[nodiscard]] std::size_t samplesToNextTick() const noexcept;
 	void processInternalChunk(std::span<StereoSample> outAudio,
 	                          std::span<const BlockResampler::TimedMidiEvent> chunkEvents);
 	void handleMidiEvent(const BlockResampler::TimedMidiEvent& ev, ModelStackWithThreeMainThings* ms);

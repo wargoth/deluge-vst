@@ -85,7 +85,7 @@ void BlockResampler::prepare(Mode mode, double hostSampleRate, int maxHostBlockS
 		// Exact combined round-trip latency in host samples:
 		// - FxStereoInOut: downsampler delay + quantized chunk alignment + upsampler delay
 		// - SynthOutputOnly: upsampler is pre-primed with `upWarmupInternal_` zeros in reset()
-		//   so latency is exactly 1 internal 64-sample chunk in host samples (`internalChunkHost`).
+		//   so latency is those zeros plus 1 internal 64-sample chunk, both in host samples.
 		const int upInBeforeOut = upsamplerL_->getInLenBeforeOutStart();
 		upWarmupInternal_ = upInBeforeOut;
 		const int internalChunkHost =
@@ -97,7 +97,9 @@ void BlockResampler::prepare(Mode mode, double hostSampleRate, int maxHostBlockS
 			reportedLatencySamples_ = downLatencyHost_ + upDelayHost + 2 * internalChunkHost;
 		}
 		else {
-			reportedLatencySamples_ = internalChunkHost;
+			reportedLatencySamples_ =
+			    internalChunkHost
+			    + static_cast<int>(std::lround(static_cast<double>(upWarmupInternal_) * (hostSampleRate_ / kInternalSampleRate)));
 		}
 	}
 

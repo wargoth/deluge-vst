@@ -55,6 +55,7 @@ add_executable(deluge_synth_ws4_tests
     rt_safety/rt_global_new_trap.cpp
     unit/patch_cable_bridge_test.cpp
     unit/synth_golden_and_state_test.cpp
+    unit/synth_timing_test.cpp
     unit/synth_editor_smoke_test.cpp
     ../plugins/deluge_synth/SynthProcessor.cpp
     ../plugins/deluge_synth/ModMatrixPanel.cpp

@@ -22,6 +22,9 @@ namespace params = deluge::modulation::params;
 
 namespace {
 
+constexpr double kTicksPerBeat = 96.0;
+constexpr double kTickEpsilon = 1e-4; // absorbs rounding in the accumulated beat position, far below one sample
+
 std::string formatFirmwareBadge(const FirmwareVersion& fw) {
 	const auto v = fw.version();
 	std::ostringstream ss;
@@ -457,7 +460,39 @@ void SynthProcessor::internalChunkCallback(void* userData, std::span<const Stere
                                            std::span<StereoSample> outAudio,
                                            std::span<const BlockResampler::TimedMidiEvent> chunkEvents) {
 	auto* self = static_cast<SynthProcessor*>(userData);
-	self->processInternalChunk(outAudio, chunkEvents);
+	// Render the chunk in pieces, cut at each MIDI event and at each song tick a synced arpeggiator can step on, so both
+	// take effect on their own sample. The firmware cuts its renders at ticks in the same way.
+	std::size_t from = 0;
+	while (from < outAudio.size()) {
+		std::size_t due = 0;
+		while (due < chunkEvents.size() && static_cast<std::size_t>(chunkEvents[due].sampleOffset) <= from) {
+			++due;
+		}
+		const auto dueEvents = chunkEvents.first(due);
+		chunkEvents = chunkEvents.subspan(due);
+		std::size_t to = outAudio.size();
+		if (!chunkEvents.empty()) {
+			to = std::min(to, static_cast<std::size_t>(chunkEvents.front().sampleOffset));
+		}
+		if (self->isArpSyncedToTransport()) {
+			to = std::min(to, from + self->samplesToNextTick());
+		}
+		self->processInternalChunk(outAudio.subspan(from, to - from), dueEvents);
+		from = to;
+	}
+}
+
+bool SynthProcessor::isArpSyncedToTransport() const noexcept {
+	return ctx_->transport.isPlaying && !arpBypass_ && sound_->arpSettings.mode != ArpMode::OFF
+	       && sound_->arpSettings.syncLevel != SYNC_LEVEL_NONE;
+}
+
+std::size_t SynthProcessor::samplesToNextTick() const noexcept {
+	const double ticks = chunkPpqAccumulator_ * kTicksPerBeat;
+	const double ticksLeft = std::floor(ticks + kTickEpsilon) + 1.0 - ticks;
+	const double samplesPerTick = BlockResampler::kInternalSampleRate * 60.0 / (ctx_->transport.bpm * kTicksPerBeat);
+	return static_cast<std::size_t>(std::clamp(std::ceil(ticksLeft * samplesPerTick - 1e-3), 1.0,
+	                                           static_cast<double>(BlockResampler::kInternalBlockSize)));
 }
 
 void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
@@ -489,8 +524,8 @@ void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
 	        : chunkPpqAccumulator_;
 	if (ctx_->transport.isPlaying && sound_->arpSettings.mode != ArpMode::OFF
 	    && sound_->arpSettings.syncLevel != SYNC_LEVEL_NONE) {
-		const int64_t tickNow = static_cast<int64_t>(chunkPpqAccumulator_ * 96.0);
-		const int64_t nextChunkTick = static_cast<int64_t>(chunkEndPpq * 96.0);
+		const int64_t tickNow = static_cast<int64_t>(chunkPpqAccumulator_ * kTicksPerBeat + kTickEpsilon);
+		const int64_t nextChunkTick = static_cast<int64_t>(chunkEndPpq * kTicksPerBeat + kTickEpsilon);
 		// Include tickNow when we haven't processed it yet (or jumped), and every new integer tick up to nextChunkTick - 1
 		// (or at least tickNow itself if the chunk stays inside the same fractional tick).
 		const int64_t startTick = (lastArpSyncTick_ < 0 || tickNow != lastArpSyncTick_) ? tickNow : (lastArpSyncTick_ + 1);
@@ -538,6 +573,11 @@ void SynthProcessor::processInternalChunk(std::span<StereoSample> outAudio,
 	}
 
 	auto renderSpan = std::span<StereoSample>(ctx_->renderingMemory.data(), n);
+	// The engine keeps a new voice silent for its first render, to spread the CPU load on the hardware. That would delay
+	// every note by one piece, so mark the voices started above as already past it.
+	for (const auto& voice : sound_->voices()) {
+		voice->justCreated = true;
+	}
 	sound_->render(ms, renderSpan, ctx_->reverbMemory.data(), sideChainHitPending);
 
 	// 3. Explicit post-Sound::render Reverb step (§2.6)

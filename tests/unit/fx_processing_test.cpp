@@ -763,3 +763,36 @@ TEST_CASE("FxProcessingTest: sync level labels and delay_sync index 9 round-trip
 		CHECK(static_cast<int>(std::llround(fx.getApvts().getRawParameterValue("delay_sync")->load())) == 9);
 	}
 }
+
+TEST_CASE("FxProcessingTest: reported latency matches the real delay", "[ws5][fx][latency]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	constexpr int kImpulseAt = 1000;
+	for (double sampleRate : {44100.0, 48000.0, 96000.0}) {
+		for (int block : {64, 100, 512}) {
+			INFO("sampleRate " << sampleRate << " block " << block);
+			deluge::vst::FxProcessor fx;
+			fx.prepareToPlay(sampleRate, block);
+			juce::AudioBuffer<float> buf(2, block);
+			juce::MidiBuffer midi;
+			int peakAt = -1;
+			float peak = 0.0f;
+			for (int pos = 0; pos < 24000; pos += block) {
+				buf.clear();
+				if (kImpulseAt >= pos && kImpulseAt < pos + block) {
+					buf.setSample(0, kImpulseAt - pos, 0.5f);
+				}
+				fx.processBlock(buf, midi);
+				for (int i = 0; i < block; ++i) {
+					if (std::abs(buf.getSample(0, i)) > peak) {
+						peak = std::abs(buf.getSample(0, i));
+						peakAt = pos + i;
+					}
+				}
+			}
+			const int error = peakAt - kImpulseAt - fx.getLatencySamples();
+			INFO("late by " << error);
+			CHECK(std::abs(error) <= 2);
+			fx.releaseResources();
+		}
+	}
+}
