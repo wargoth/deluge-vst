@@ -763,3 +763,107 @@ TEST_CASE("FxProcessingTest: sync level labels and delay_sync index 9 round-trip
 		CHECK(static_cast<int>(std::llround(fx.getApvts().getRawParameterValue("delay_sync")->load())) == 9);
 	}
 }
+
+namespace {
+
+/// Drives an FxProcessor with a constant input and a host position that advances only while playing.
+struct SidechainRig {
+	struct PlayHead final : juce::AudioPlayHead {
+		double ppq{0.0};
+		bool playing{true};
+		juce::Optional<PositionInfo> getPosition() const override {
+			PositionInfo info;
+			info.setBpm(120.0);
+			info.setPpqPosition(ppq);
+			info.setIsPlaying(playing);
+			return info;
+		}
+	};
+	struct GainRange {
+		float min{1.0f};
+		float max{0.0f};
+	};
+
+	static constexpr int kBlock = 64;
+	PlayHead playHead;
+	deluge::vst::FxProcessor fx;
+
+	SidechainRig() {
+		fx.setPlayHead(&playHead);
+		fx.prepareToPlay(44100.0, kBlock);
+		setParamNorm(fx, "sidechain_duck", 1.0f);
+	}
+	~SidechainRig() {
+		fx.releaseResources();
+		fx.setPlayHead(nullptr);
+	}
+
+	GainRange run(double seconds) {
+		GainRange range;
+		juce::AudioBuffer<float> buf(2, kBlock);
+		juce::MidiBuffer midi;
+		const int blocks = static_cast<int>(seconds * 44100.0 / kBlock);
+		for (int b = 0; b < blocks; ++b) {
+			for (int i = 0; i < kBlock; ++i) {
+				buf.setSample(0, i, 0.5f);
+				buf.setSample(1, i, 0.5f);
+			}
+			fx.processBlock(buf, midi);
+			range.min = std::min(range.min, fx.getSidechainDuckGain());
+			range.max = std::max(range.max, fx.getSidechainDuckGain());
+			if (playHead.playing) {
+				playHead.ppq += (kBlock / 44100.0) * 2.0;
+			}
+		}
+		return range;
+	}
+};
+
+} // namespace
+
+TEST_CASE("FxProcessingTest: synced sidechain ducks again after a restart or loop within one period",
+          "[ws5][fx][sync][sidechain_sync]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	SidechainRig rig;
+	setParamDenorm(rig.fx, "sidechain_sync", 1.0f); // 2 bars, so everything below stays inside the first period
+
+	REQUIRE(rig.run(0.1).min < 0.1f);
+	rig.run(2.9);
+	REQUIRE(rig.run(0.1).min > 0.5f); // mostly recovered, and no further hit inside the 4 s period
+
+	SECTION("transport stops and restarts from the top") {
+		rig.playHead.playing = false;
+		REQUIRE(rig.run(0.1).min > 0.5f);
+		rig.playHead.playing = true;
+		rig.playHead.ppq = 0.0;
+		REQUIRE(rig.run(0.1).min < 0.1f);
+	}
+	SECTION("host loops back while playing") {
+		rig.playHead.ppq = 0.0;
+		REQUIRE(rig.run(0.1).min < 0.1f);
+	}
+}
+
+TEST_CASE("FxProcessingTest: out-of-range sidechain sync values in a preset are clamped",
+          "[ws5][fx][sync][sidechain_sync]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	SidechainRig rig;
+	std::string xml = rig.fx.exportDelugeFxXmlPreset();
+	const auto setAttr = [&xml](const std::string& name, const std::string& value) {
+		const auto pos = xml.find(name + "=\"");
+		REQUIRE(pos != std::string::npos);
+		const auto start = pos + name.size() + 2;
+		xml.replace(start, xml.find('"', start) - start, value);
+	};
+	setAttr("sidechainDuck", "1.0");
+	setAttr("sidechainSyncLevel", "12");
+	setAttr("sidechainSyncType", "7");
+	REQUIRE(rig.fx.loadDelugeFxXmlPreset(xml) == Error::NONE);
+	rig.fx.flushPendingPresetForTesting();
+
+	CHECK(std::lround(rig.fx.getApvts().getRawParameterValue("sidechain_sync")->load()) == 9);
+	CHECK(std::lround(rig.fx.getApvts().getRawParameterValue("sidechain_sync_type")->load()) == 2);
+	// The fastest sync retriggers every few milliseconds, so the gain never gets back up.
+	rig.run(1.5);
+	CHECK(rig.run(0.5).max < 0.95f);
+}

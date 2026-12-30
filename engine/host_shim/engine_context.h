@@ -32,6 +32,7 @@ struct TransportState {
 	double sampleRate{44100.0};
 	double bpm{120.0};
 	double ppqPosition{0.0};
+	bool hasHostPpq{false}; // false when the host gave no beat position, so ppqPosition is stale
 	bool isPlaying{false};
 	uint32_t timePerInternalTick{918};
 	uint32_t timePerInternalTickInverse{0x80000000u / 918u};

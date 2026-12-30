@@ -333,27 +333,7 @@ void SynthProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 	// Update transport sync
 	TransportSync::syncFromPlayHead(getPlayHead(), ctx_->transport);
-	if (ctx_->transport.isPlaying) {
-		const double ppq = ctx_->transport.ppqPosition;
-		// Allow for normal BlockResampler 64-sample internal chunking / resampler framing lead (up to ~256 internal
-		// samples) so steady-state callbacks at 48 kHz or odd block sizes never look like a backward seek, while capping
-		// well below a 1/16-note loop (0.25 beats) even at large host buffer sizes.
-		const double chunkLeadPpq =
-		    (256.0 / BlockResampler::kInternalSampleRate) * (ctx_->transport.bpm / 60.0);
-		const double resamplerJitterTolerancePpq = std::clamp(chunkLeadPpq, 0.02, 0.12);
-		const bool accumulatorInvalid = !std::isfinite(chunkPpqAccumulator_);
-		const bool transportStarted = !wasTransportPlaying_;
-		const bool jumpedBackward = (ppq + resamplerJitterTolerancePpq) < chunkPpqAccumulator_;
-		const bool jumpedForward = (ppq - chunkPpqAccumulator_) > 0.25;
-		if (accumulatorInvalid || transportStarted || jumpedBackward || jumpedForward) {
-			chunkPpqAccumulator_ = ppq;
-			lastSidechainSyncStep_ = -1;
-			lastArpSyncTick_ = -1;
-		}
-		wasTransportPlaying_ = true;
-	}
-	else {
-		wasTransportPlaying_ = false;
+	if (TransportSync::resyncChunkPosition(ctx_->transport, chunkPpqAccumulator_, wasTransportPlaying_)) {
 		lastSidechainSyncStep_ = -1;
 		lastArpSyncTick_ = -1;
 	}

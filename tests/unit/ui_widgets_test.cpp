@@ -790,11 +790,12 @@ TEST_CASE("UiWidgetsTest: WS2 pure-2D visualizers math, gestures, bounds, and pi
 		// Drag gesture begin/end balance on focusLost and destruction (with real APVTS binding)
 		{
 			SynthProcessor proc;
+			// Declared before flt: its destructor ends an active gesture, which calls back into these.
+			int begins = 0;
+			int ends = 0;
 			FilterCurveDisplay flt;
 			flt.setSize(240, 240);
 			flt.bindFrequencyParams(proc.getApvts(), "lpf_freq", "hpf_freq");
-			int begins = 0;
-			int ends = 0;
 			flt.onGestureBegin = [&](bool) { ++begins; };
 			flt.onGestureEnd = [&](bool) { ++ends; };
 

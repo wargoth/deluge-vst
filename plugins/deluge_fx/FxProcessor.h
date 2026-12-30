@@ -172,6 +172,7 @@ private:
 	FxParamBridge::FxRuntimeSettings runtime_{};
 
 	// Auto-synced sidechain phase tracking on audio thread
+	bool wasTransportPlaying_{false};
 	int64_t lastSidechainSyncStep_{-1};
 	double chunkPpqAccumulator_{0.0};
 

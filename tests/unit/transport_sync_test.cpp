@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include <optional>
 
 namespace {
 
@@ -144,4 +145,45 @@ TEST_CASE("TransportSyncTest: BPM fallback, synced Delay echo spacing, and synce
 		sound.reset();
 		currentSong = nullptr;
 	}
+}
+
+TEST_CASE("TransportSyncTest: resyncChunkPosition reports starts, stops and jumps but not steady playback",
+          "[ws3][transport][sidechain_sync]") {
+	using namespace deluge::vst;
+	constexpr double kBlockBeats = 0.01;
+	TransportState state;
+	double chunkPpq = 0.0;
+	bool wasPlaying = false;
+	const auto step = [&](bool playing, std::optional<double> ppq) {
+		juce::AudioPlayHead::PositionInfo info;
+		info.setBpm(120.0);
+		info.setIsPlaying(playing);
+		if (ppq.has_value()) {
+			info.setPpqPosition(*ppq);
+		}
+		TransportSync::applyPositionInfo(&info, state);
+		const bool resync = TransportSync::resyncChunkPosition(state, chunkPpq, wasPlaying);
+		if (playing) {
+			chunkPpq += kBlockBeats;
+		}
+		return resync;
+	};
+
+	REQUIRE(step(false, 0.0));
+	REQUIRE(step(true, 4.0));
+	REQUIRE(chunkPpq == 4.0 + kBlockBeats);
+	for (int i = 1; i <= 100; ++i) {
+		REQUIRE_FALSE(step(true, 4.0 + i * kBlockBeats));
+	}
+	REQUIRE(step(true, 4.0)); // loop
+	REQUIRE(step(true, 8.0)); // seek
+	REQUIRE(step(false, 8.0));
+
+	// A host that plays without reporting a beat position: one start, then free-running.
+	REQUIRE(step(true, std::nullopt));
+	const double start = chunkPpq;
+	for (int i = 1; i <= 100; ++i) {
+		REQUIRE_FALSE(step(true, std::nullopt));
+	}
+	REQUIRE(chunkPpq > start + 0.9);
 }
