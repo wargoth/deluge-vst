@@ -54,7 +54,7 @@ Supports `.xml` preset loading, saving, drag-and-drop (`<delugeFxPreset>` or `<g
 
 ## Installing Prebuilt Releases
 
-Download the Windows or Linux archive from the [GitHub Releases](https://github.com/wargoth/deluge-vst/releases) page.
+Download the Windows, Linux or macOS archive from the [GitHub Releases](https://github.com/wargoth/deluge-vst/releases) page.
 
 ### Windows (x64)
 
@@ -72,6 +72,17 @@ Download the Windows or Linux archive from the [GitHub Releases](https://github.
    - Per-user: `~/.vst3/`
    - System-wide: `/usr/local/lib/vst3/`
 3. **Standalone executables:** Extract `Standalone/DelugeSynth` and `Standalone/DelugeFX`, ensure execute permissions (`chmod +x`), and launch directly or from a terminal.
+
+### macOS (Apple silicon and Intel)
+
+1. **Install VST3 bundles:** Copy `VST3/DelugeSynth.vst3` and `VST3/DelugeFX.vst3` to either:
+   - Per-user: `~/Library/Audio/Plug-Ins/VST3/`
+   - System-wide (requires administrator): `/Library/Audio/Plug-Ins/VST3/`
+2. **Unblock them:** Release binaries are not signed with an Apple Developer ID or notarized, so macOS blocks them after a download. Allow these two once in Terminal (adjust the path if you installed system-wide):
+
+   ```bash
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/DelugeSynth.vst3 ~/Library/Audio/Plug-Ins/VST3/DelugeFX.vst3
+   ```
 
 ### Loading Sample Presets
 
@@ -140,11 +151,13 @@ cmake --build --preset macos-release
 ctest --preset macos-release --output-on-failure
 ```
 
-> **Note:** `macos-release` has not been tested on Apple hardware; treat macOS support as experimental.
+> **Note:** CI builds `macos-release` and runs the tests on Apple silicon. Treat macOS support as experimental.
 
 ---
 
 ## Testing & Validation
+
+GitHub Actions (`.github/workflows/build.yml`) builds and tests Linux, Windows and macOS on every push and pull request and keeps the zips. Pushing a `v*` tag puts them into a draft release.
 
 The repository uses a three-tier verification pipeline:
 

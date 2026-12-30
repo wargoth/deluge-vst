@@ -202,6 +202,10 @@ TEST_CASE("RtAllocGuard traps allocations and deallocations in test harness", "[
 
 		if (deluge::vst::hasGlobalNewRtTrap()) {
 			std::vector<int> v(100, 42);
+			// Clang may leave out an allocation that nobody outside sees
+			static int* volatile seen;
+			seen = v.data();
+			REQUIRE(seen != nullptr);
 			REQUIRE(v.size() == 100);
 
 			void* a1 = ::operator new(128, std::align_val_t{64});
