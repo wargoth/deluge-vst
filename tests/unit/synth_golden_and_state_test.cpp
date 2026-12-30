@@ -1711,3 +1711,50 @@ TEST_CASE("SynthGoldenAndStateTest: sync level labels, file value 7 timing, and 
 		CHECK(static_cast<int>(std::llround(p.getApvts().getRawParameterValue("arp_sync")->load())) == 9);
 	}
 }
+
+TEST_CASE("SynthGoldenAndStateTest: envelopes 3 and 4 release on note-off", "[ws4][envelope]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	// Envelope 1 rings on after the note, so only the release of the envelope that opens the filter can quieten it.
+	for (int env : {2, 3, 4}) {
+		INFO("envelope " << env);
+		const std::string n = std::to_string(env);
+		const std::string xml = R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<sound firmwareVersion="4.1.4-alpha" earliestCompatibleFirmware="4.1.0" polyphonic="poly" mode="subtractive">
+  <osc1 type="square" volume="0x7FFFFFFF" retrigPhase="0"/>
+  <osc2 type="square" volume="0x00000000"/>
+  <defaultParams volume="0x7FFFFFFF" oscAVolume="0x7FFFFFFF" oscBVolume="0x80000000"
+    lpfFrequency="0x80000000" lpfResonance="0x80000000">
+    <envelope1 attack="0x80000000" decay="0x7FFFFFFF" sustain="0x7FFFFFFF" release="0x7FFFFFFF"/>
+    <envelope)xml" + n + R"xml( attack="0x80000000" decay="0x80000000" sustain="0x7FFFFFFF" release="0x80000000"/>
+    <patchCables>
+      <patchCable source="envelope)xml" + n + R"xml(" destination="lpfFrequency" amount="0x3FFFFFE8"/>
+    </patchCables>
+  </defaultParams>
+</sound>)xml";
+		deluge::vst::SynthProcessor proc;
+		REQUIRE(proc.loadDelugeXmlPreset(xml, "env") == Error::NONE);
+		proc.prepareToPlay(44100.0, 64);
+		juce::AudioBuffer<float> audio(2, 64);
+		const auto rms = [&](int blocks, const juce::MidiMessage& message) {
+			double sum = 0.0;
+			for (int b = 0; b < blocks; ++b) {
+				juce::MidiBuffer midi;
+				if (b == 0) {
+					midi.addEvent(message, 0);
+				}
+				audio.clear();
+				proc.processBlock(audio, midi);
+				if (b >= blocks / 2) {
+					sum += static_cast<double>(audio.getRMSLevel(0, 0, 64));
+				}
+			}
+			return sum / (blocks - blocks / 2);
+		};
+		const double held = rms(200, juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(127)));
+		const double released = rms(200, juce::MidiMessage::noteOff(1, 60));
+		INFO("held " << held << " released " << released);
+		CHECK(held > 0.01);
+		CHECK(released < held * 0.5);
+		proc.releaseResources();
+	}
+}

@@ -4,8 +4,8 @@
 
 - **Upstream repository:** `DelugeFirmware` (Synthstrom Audible)
 - **Base branch:** `upstream/release/1.3`
-- **Base commit SHA:** `631805445ea8b9ce4f722a7890d69318f221df5f`
-- **Base release tag:** `v1.3.0` (`156500e7c4b756840bd4b116e70a3b27c27d64bb`) + 16 maintenance commits on `release/1.3` (notably `e567c1c9` in `src/deluge/modulation/arpeggiator.cpp`)
+- **Base commit SHA:** `7403ae91a8c9ee5784035c82c90bcbb7cef57391`
+- **Base release tag:** `v1.3.0` (`156500e7c4b756840bd4b116e70a3b27c27d64bb`) + the maintenance commits on `release/1.3` up to 2026-12-29 (notably `e567c1c9` in `src/deluge/modulation/arpeggiator.cpp` and `7403ae91a`, which releases envelopes 3 and 4 on note-off)
 - **License:** `GPL-3.0-or-later` (see `LICENSE`)
 
 Extracted files and exact source path mappings are tracked in `engine/upstream-manifest.txt`.
@@ -36,7 +36,7 @@ All third-party dependencies are fetched via CMake `FetchContent` using immutabl
    ```
 2. Diff only the extracted engine paths against the recorded base commit:
    ```bash
-   git -C ../DelugeFirmware diff 631805445ea8b9ce4f722a7890d69318f221df5f..upstream/release/1.3 -- \
+   git -C ../DelugeFirmware diff 7403ae91a8c9ee5784035c82c90bcbb7cef57391..upstream/release/1.3 -- \
      $(sed '/^#/d;/^$/d' engine/upstream-manifest.txt)
    ```
 3. Review each upstream hunk for:

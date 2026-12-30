@@ -206,7 +206,7 @@ Use the host launch helpers and checklists to verify plugin discovery, 2D UI res
 
 ## Upstream Sync & License
 
-- **Upstream Base:** Synced from Synthstrom Audible `DelugeFirmware` `upstream/release/1.3` (`631805445ea8b9ce4f722a7890d69318f221df5f`: `v1.3.0` + 16 maintenance commits). See [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md) and `engine/upstream-manifest.txt` for tracked source mappings, C++23/Windows portability adjustments, and the diffing procedure for future `1.3.x` updates.
+- **Upstream Base:** Synced from Synthstrom Audible `DelugeFirmware` `upstream/release/1.3` (`7403ae91a8c9ee5784035c82c90bcbb7cef57391`: `v1.3.0` + maintenance commits to 2026-12-29). See [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md) and `engine/upstream-manifest.txt` for tracked source mappings, C++23/Windows portability adjustments, and the diffing procedure for future `1.3.x` updates.
 - **Third-Party Dependencies (all GPL-3.0-compatible, pinned via CMake `FetchContent`):**
   - `JUCE` `8.0.9` (AGPLv3 / Commercial)
   - `argon` (MIT)
