@@ -1571,6 +1571,46 @@ TEST_CASE("SynthGoldenAndStateTest: synced arpeggiator playback, BPM scaling, by
 	}
 }
 
+TEST_CASE("SynthGoldenAndStateTest: reverb returns at the firmware's level", "[ws4][golden][reverb]") {
+	juce::ScopedJuceInitialiser_GUI juceInit;
+	// RMS of what the reverb adds to a held note, for each model at full send.
+	const auto wetRms = [](int model) {
+		const auto render = [model](float send) {
+			deluge::vst::SynthProcessor proc;
+			proc.prepareToPlay(44100.0, 64);
+			auto& apvts = proc.getApvts();
+			auto* modelParam = apvts.getParameter("reverb_model");
+			modelParam->setValueNotifyingHost(modelParam->convertTo0to1(static_cast<float>(model)));
+			apvts.getParameter("reverb_amount")->setValueNotifyingHost(send);
+			std::vector<double> out;
+			juce::AudioBuffer<float> audio(2, 64);
+			for (int b = 0; b < 700; ++b) {
+				juce::MidiBuffer midi;
+				if (b == 0) {
+					midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<uint8_t>(100)), 0);
+				}
+				audio.clear();
+				proc.processBlock(audio, midi);
+				for (int i = 0; i < 64; ++i) {
+					out.push_back(static_cast<double>(audio.getSample(0, i)));
+				}
+			}
+			proc.releaseResources();
+			return out;
+		};
+		const auto dry = render(0.0f);
+		const auto wet = render(1.0f);
+		double sum = 0.0;
+		for (std::size_t i = 0; i < dry.size(); ++i) {
+			sum += (wet[i] - dry[i]) * (wet[i] - dry[i]);
+		}
+		return std::sqrt(sum / static_cast<double>(dry.size()));
+	};
+	CHECK(wetRms(0) == Catch::Approx(0.0639).epsilon(0.05)); // Freeverb
+	CHECK(wetRms(1) == Catch::Approx(0.0818).epsilon(0.05)); // Mutable
+	CHECK(wetRms(2) == Catch::Approx(0.0427).epsilon(0.05)); // Digital
+}
+
 TEST_CASE("SynthGoldenAndStateTest: sync level labels, file value 7 timing, and index 9 round-trip",
           "[ws4][synth][sync]") {
 	juce::ScopedJuceInitialiser_GUI juceInit;
